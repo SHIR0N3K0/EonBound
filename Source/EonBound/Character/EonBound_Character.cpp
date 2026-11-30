@@ -372,6 +372,8 @@ bool AEonBound_Character::CanUseUltimate() const
 
 	if (!Spec || !Spec->Ability)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[Ultimate] %s : capacité d'ultime non donnée (UltimateAbility = %s)."),
+			*GetName(), *GetNameSafe(UltimateAbility));
 		return false;
 	}
 

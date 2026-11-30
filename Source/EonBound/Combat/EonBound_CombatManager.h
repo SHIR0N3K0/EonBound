@@ -101,6 +101,12 @@ protected:
 	void StartGaugeCharging();
 	void TickGauges();
 	
+	// Nombre de prochains tours affichés dans le panneau d'ordre.
+	static constexpr int32 TurnPreviewCount = 6;
+	// Simule les prochains tours à partir des jauges actuelles.
+	TArray<AEonBound_Character*> PredictTurnOrder(int32 Count) const;
+	void RefreshTurnOrderPreview();
+	
 	void ResumeGaugeCharging();
 	AEonBound_Character* FindReadyCombatant() const;
 	void FinishTurn();
@@ -148,8 +154,7 @@ private:
 	bool IsCombatantAlive(AEonBound_Character* Combatant) const;
 	void BuildTurnOrder();
 	float GetCombatantSpeed(const AEonBound_Character* Combatant) const;
-	void AdvanceTurn();
-	void StartCurrentTurn(bool bIsNewRound);
+	void StartCurrentTurn(AEonBound_Character* Combatant);
 	void SelectFirstLivingEnemy();
 	bool ValidateCombatants();
 	

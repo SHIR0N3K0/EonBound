@@ -102,4 +102,7 @@ public:
 	// Pour le futur matériau de remplissage : Percent va de 0 à 1.
 	UFUNCTION()
 	void OnEnergyUpdated(float Current, float Max, float Percent);
+	
+	// Affiche l'ordre prévisionnel des prochains tours. Si bFirstIsActing, le premier agit déjà.
+	void UpdateTurnOrder(const TArray<AEonBound_Character*>& Order, bool bFirstIsActing);
 };

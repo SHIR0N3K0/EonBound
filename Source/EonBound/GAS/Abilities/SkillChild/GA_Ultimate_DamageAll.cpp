@@ -14,10 +14,7 @@ UGA_Ultimate_DamageAll::UGA_Ultimate_DamageAll()
 	// Ciblage : tous les ennemis.
 	Targeting.Team = ESkillTargetTeam::Enemy;
 	Targeting.Pattern = ESkillTargetPattern::All;
-
-	// Un ultime ne redonne pas d'énergie (réglable dans le Blueprint).
-	EnergyGain = 0.f;
-
+	
 	DamageEffectClass = UEonBound_GE_Attack::StaticClass();
 }
 

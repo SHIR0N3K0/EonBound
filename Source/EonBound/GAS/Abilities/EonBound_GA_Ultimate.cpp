@@ -15,8 +15,18 @@ UEonBound_GA_Ultimate::UEonBound_GA_Ultimate()
 bool UEonBound_GA_Ultimate::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, 
 	const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, FGameplayTagContainer* OptionalRelevantTags) const
 {
-	if (!Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags))
+	// Tags qui expliquent un éventuel blocage, remplis par GAS.
+	FGameplayTagContainer RelevantTags;
+
+	if (!Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, &RelevantTags))
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[Ultimate] Bloquée par la classe parent. Tags : %s"), *RelevantTags.ToString());
+
+		if (OptionalRelevantTags)
+		{
+			OptionalRelevantTags->AppendTags(RelevantTags);
+		}
+
 		return false;
 	}
 

@@ -11,6 +11,8 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Overlay.h"
 #include "EonBound/Combat/EonBound_CombatManager.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/VerticalBox.h"
 
 void UCombatHUD_UserWidget::NativeConstruct()
 {
@@ -184,4 +186,36 @@ void UCombatHUD_UserWidget::SetEnergyDisplay(float Current, float Max)
 
 void UCombatHUD_UserWidget::OnEnergyUpdated(float Current, float Max, float Percent)
 {
+}
+
+void UCombatHUD_UserWidget::UpdateTurnOrder(const TArray<AEonBound_Character*>& Order, bool bFirstIsActing)
+{
+	if (!IsValid(VB_TurnOrder) || !WidgetTree)
+	{
+		return;
+	}
+
+	// On repart d'une liste vide à chaque mise à jour.
+	VB_TurnOrder->ClearChildren();
+
+	for (int32 i = 0; i < Order.Num(); ++i)
+	{
+		AEonBound_Character* Character = Order[i];
+
+		if (!IsValid(Character))
+		{
+			continue;
+		}
+
+		const bool bIsAlly = IsValid(CombatManagerRef) && CombatManagerRef->PlayerCombatants.Contains(Character);
+		const bool bIsActing = bFirstIsActing && i == 0;
+
+		// Un TextBlock créé en C++ : équivalent d'un « Construct Widget » en Blueprint.
+		UTextBlock* Entry = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+
+		Entry->SetText(FText::FromString(FString::Printf(TEXT("%s%s"), bIsActing ? TEXT("> ") : TEXT(""), *Character->GetName())));
+		Entry->SetColorAndOpacity(FSlateColor(bIsAlly ? FLinearColor::Green : FLinearColor::Red));
+
+		VB_TurnOrder->AddChildToVerticalBox(Entry);
+	}
 }
