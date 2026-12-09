@@ -35,3 +35,38 @@ struct FSkillTargeting
 	// Utilisé seulement par MultiSelect.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "1", EditCondition = "Pattern == ESkillTargetPattern::MultiSelect"))int32 MaxTargets = 2;
 };
+
+UENUM(BlueprintType)
+enum class ECombatViewPoint : uint8
+{
+	Caster,
+	AllyTeam,
+	EnnemyTeam
+};
+
+USTRUCT(BlueprintType)
+struct FSkillViewPointSetup
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera")
+	ECombatViewPoint Anchor = ECombatViewPoint::Caster;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera")
+	FVector Offset = FVector(-350, 140, 170);
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera")
+	ECombatViewPoint AimAt = ECombatViewPoint::EnnemyTeam;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera")
+	FVector AimOffset = FVector(-350, 140, 170);
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera", meta = (ClampMin = "0", ClampMax = "1"))
+	float SelectedTargetWeight = 0.25f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera", meta = (ClampMin = "10", ClampMax = "120"))
+	float FOV = 70.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera", meta = (ClampMin = "0"))
+	float BlendTime = 0.6f;
+};

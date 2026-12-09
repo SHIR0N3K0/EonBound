@@ -13,6 +13,8 @@ UEonBound_GE_SkillCoolDown_Heal::UEonBound_GE_SkillCoolDown_Heal()
 	{
 		UTargetTagsGameplayEffectComponent* TargetTagsComponent =CreateDefaultSubobject<UTargetTagsGameplayEffectComponent>(TEXT("TargetTagsComponent"));
 
+		GEComponents.Add(TargetTagsComponent);
+		
 		FInheritedTagContainer TagContainer;
 
 		TagContainer.Added.AddTag(FGameplayTag::RequestGameplayTag(FName("Cooldown.Skill.Heal")));

@@ -28,7 +28,7 @@ protected:
 	
 	
 	//Delay timer handle to delay the end of the ability to allow the animation to play before ending the ability.
-	FTimerHandle DelayTimerHandle;
+	FTimerHandle AnimDelayTimerHandle;
 	
 	void OnDelayTimerFinished();
 	

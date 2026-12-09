@@ -86,11 +86,7 @@ void UCombatHUD_UserWidget::OnBasicButtonClicked()
 {
 	if (IsValid(CombatManagerRef))
 	{
-		AEonBound_Character* EnemyTargeted = CombatManagerRef->SelectedTarget;
-		if (EnemyTargeted != nullptr)
-		{
-			CombatManagerRef->RequestPlayerBasicAttack(EnemyTargeted);
-		}
+		CombatManagerRef->ToggleBasicTargeting();
 	}
 }
 

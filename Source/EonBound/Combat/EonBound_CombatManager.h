@@ -12,27 +12,11 @@ class AEonBound_Character;
 class UCombatHUD_UserWidget;
 class APlayerController;
 
-
-
 UENUM()
-enum class ECombatTargetingMode : uint8
+enum class ECombatCommand : uint8
 {
-	TargetNone,
-	TargetAlly,
-	TargetEnemy,
-	TargetAny
-};
-
-UENUM()
-enum class ECombatActionMode : uint8
-{
-	BasicAttack,
-	Skill
-};
-
-UENUM()
-enum class ECombatSkillSlot : uint8
-{
+	None,
+	Basic,
 	Skill,
 	Ultimate
 };
@@ -60,8 +44,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	void CheckCombatEnd();
 
-	UFUNCTION(BlueprintPure, Category = "Combat")
-	EEonBound_CombatState GetCombatState() const;
+	//UFUNCTION(BlueprintPure, Category = "Combat")
+	//EEonBound_CombatState GetCombatState() const;
 	
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|UI")
 	TSubclassOf<UCombatHUD_UserWidget> CombatHUDClass;
@@ -75,20 +59,6 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat")
 	TObjectPtr<AEonBound_Character> ActiveCombatant = nullptr;
-	
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat",meta = (AllowPrivateAccess = "true"))
-	TArray<TObjectPtr<AEonBound_Character>> TurnOrder;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat",meta = (AllowPrivateAccess = "true"))
-	int32 CurrentTurnIndex = 0;
-	
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat",meta = (AllowPrivateAccess = "true"))
-	int32 RoundNumber = 1;
-	
-	// Timer handle to delay the start of the next turn after an action is finished.
-	FTimerHandle DelayTimerHandle;
-	
-	void OnDelayTimerFinished();
 	
 	void ClearCombatTimers();
 	
@@ -108,9 +78,18 @@ protected:
 	void RefreshTurnOrderPreview();
 	
 	void ResumeGaugeCharging();
-	AEonBound_Character* FindReadyCombatant() const;
 	void FinishTurn();
 	
+	struct FSimulatedGauge
+	{
+		AEonBound_Character* Character = nullptr;
+		float Gauge = 0.f;
+		float Rate = 0.f; // Jauge gagnée par seconde
+	};
+
+	TArray<FSimulatedGauge> GetGauges() const;
+	float GetTimeToReady(const FSimulatedGauge& Entry) const;
+	int32 FindNextToPlay(const TArray<FSimulatedGauge>& Gauges) const;
 	
 public:
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Combat")
@@ -123,8 +102,6 @@ public:
 	TObjectPtr<AEonBound_Character> SelectedTarget = nullptr;
 	
 	void SetSelectedTarget(AEonBound_Character* RequestedTarget);
-	
-	void BeginTargeting(ECombatTargetingMode NewTargetingMode);
 
 	void CancelTargeting();
 	
@@ -134,41 +111,43 @@ public:
 	UPROPERTY()
 	int32 TotalWaves = 1;
 	
+	void ToggleBasicTargeting();
 	void ToggleSkillTargeting();
 	void ToggleUltimateTargeting();
 	
 	bool IsSkillTargeting() const
 	{
-		return bSkillTargeting;
-	}
-	
-	ECombatTargetingMode GetTargetingMode() const
-	{
-		return TargetingMode;
+		return ActiveCommand == ECombatCommand::Skill || ActiveCommand == ECombatCommand::Ultimate;
 	}
 
+	void AddEnemy(AEonBound_Character* Enemy);
+
+	void CycleTarget(int32 Direction);
+	
 private:
 	
 	void SetCombatState(EEonBound_CombatState NewState);
 	void StartEnemyTurn();
 	bool IsCombatantAlive(AEonBound_Character* Combatant) const;
-	void BuildTurnOrder();
 	float GetCombatantSpeed(const AEonBound_Character* Combatant) const;
 	void StartCurrentTurn(AEonBound_Character* Combatant);
 	void SelectFirstLivingEnemy();
 	bool ValidateCombatants();
 	
 	// Ciblage des compétences
-	void ToggleSlotTargeting(ECombatSkillSlot Slot);
-	void BeginSkillTargeting(ECombatSkillSlot Slot);
+	void ToggleSlotTargeting(ECombatCommand Slot);
+	void BeginSkillTargeting(ECombatCommand Slot);
 	void ConfirmSkill();
 	void EndSkillTargeting();
 	void PickSkillTarget(AEonBound_Character* Clicked);
 	void RefreshSkillPreview();
+	void EnterIdle();
+	void BlendCameraToBase();
 	TArray<AEonBound_Character*> ComputeSkillTargets() const;
-
-	bool bSkillTargeting = false;
-	ECombatSkillSlot ActiveSlot = ECombatSkillSlot::Skill;
+	
+	void GetSelectableTargets(TArray<AEonBound_Character*>& OutTargets) const;
+	AEonBound_Character* GetFocusedTarget() const;
+	ECombatCommand ActiveCommand = ECombatCommand::None;
 
 	FSkillTargeting ActiveSkillTargeting;
 
@@ -179,8 +158,6 @@ private:
 	// Cibles réellement touchées (clic + voisins, ou toute l'équipe).
 	UPROPERTY()
 	TArray<TObjectPtr<AEonBound_Character>> SkillPreviewTargets;
-	
-	ECombatTargetingMode TargetingMode = ECombatTargetingMode::TargetEnemy;
 	
 	AEonBound_Character* GetDefaultSkillTarget() const;
 };

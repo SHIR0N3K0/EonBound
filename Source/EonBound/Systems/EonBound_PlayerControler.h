@@ -6,12 +6,14 @@
 #include "GameFramework/PlayerController.h"
 #include "EonBound_PlayerControler.generated.h"
 
+struct FInputActionValue;
 class UInputAction;
 class UInputMappingContext;
 class ACameraActor;
 class UEonBound_CombatManager;
 class AEonBound_GameMode;
 class AEonBound_Character;
+class AEonBound_CombatCameraActor;
 
 /**
  * 
@@ -45,6 +47,12 @@ protected:
 	
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> InteractAction;
+	
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> CancelAction;
+	
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> MoveCursor;
 
 private:
 	void HandleBasicAttack();
@@ -52,6 +60,7 @@ private:
 	void HandleUltimate();
 	void HandleInteract();
 	void HandleCancel();
+	void HandleMoveCursor(const FInputActionValue& Value);
 
 	UPROPERTY()
 	TObjectPtr<UEonBound_CombatManager> Manager;
@@ -63,6 +72,8 @@ public:
 	
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	
+	AEonBound_CombatCameraActor* GetCombatCamera() const;
+	
 	UFUNCTION(BlueprintCallable, Category = "Camera")
 	void SetCameraActor(ACameraActor* NewCameraActor);
 	
@@ -70,8 +81,5 @@ public:
 	ACameraActor* GetCameraActor() const;
 	
 	void SetManagerREF (UEonBound_CombatManager* InManager);
-	
-	UPROPERTY(EditDefaultsOnly, Category = "Input")
-	TObjectPtr<UInputAction> CancelAction;
 	
 };

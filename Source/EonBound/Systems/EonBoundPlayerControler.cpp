@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "EonBound_PlayerControler.h"
+
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Camera/CameraActor.h"
@@ -9,6 +10,7 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "EonBound/Combat/EonBound_CombatManager.h"
+#include "EonBound/Combat/EonBound_CombatCameraActor.h"
 
 AEonBound_PlayerControler::AEonBound_PlayerControler()
 {
@@ -103,6 +105,14 @@ void AEonBound_PlayerControler::SetupInputComponent()
 		{
 			UE_LOG(LogTemp, Error, TEXT("[Input] IA_Cancel is missing on %s."),*GetNameSafe(this));
 		}
+		if (MoveCursor)
+		{
+			EnhancedInputComponent->BindAction(MoveCursor,ETriggerEvent::Started,this,&AEonBound_PlayerControler::HandleMoveCursor);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Error, TEXT("[Input] IA_MoveCursor is missing on %s."),*GetNameSafe(this));
+		}
 	}
 }
 
@@ -116,16 +126,7 @@ void AEonBound_PlayerControler::HandleBasicAttack()
 		return;
 	}
 	
-	UE_LOG(LogTemp, Warning, TEXT("[Input] Requesting basic attack. Target: %s"),*GetNameSafe(Manager->SelectedTarget));
-	
-	AEonBound_Character* EnemyTargeted = Manager->SelectedTarget;
-	
-	if (!IsValid(EnemyTargeted))
-	{
-		return;
-	}
-	
-	Manager->RequestPlayerBasicAttack(EnemyTargeted);
+	Manager->ToggleBasicTargeting();
 }
 
 void AEonBound_PlayerControler::HandleSkill()
@@ -188,8 +189,22 @@ void AEonBound_PlayerControler::HandleCancel()
 	{
 		return;
 	}
-
+	
 	Manager->CancelTargeting();
+}
+
+void AEonBound_PlayerControler::HandleMoveCursor(const FInputActionValue& Value)
+{
+	UE_LOG(LogTemp, Warning, TEXT("[Input] IA_MoveCursor triggered with value: %f"), FMath::Sign(Value.Get<float>()));
+	
+	int32 Direction = static_cast<int32>(FMath::Sign(Value.Get<float>()));
+	
+	if (!IsValid(Manager))
+	{
+		return;
+	}
+	
+	Manager->CycleTarget(Direction);
 }
 
 void AEonBound_PlayerControler::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -241,4 +256,9 @@ void AEonBound_PlayerControler::SetManagerREF(UEonBound_CombatManager* InManager
 	}
 	
 	Manager = InManager;
+}
+
+AEonBound_CombatCameraActor* AEonBound_PlayerControler::GetCombatCamera() const
+{
+	return Cast<AEonBound_CombatCameraActor>(CameraActor);
 }

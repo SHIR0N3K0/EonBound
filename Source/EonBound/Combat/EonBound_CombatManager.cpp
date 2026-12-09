@@ -8,8 +8,10 @@
 #include "AbilitySystemComponent.h"
 #include "EonBound/Character/EonBound_Character.h"
 #include "EonBound/GAS/EonBound_AttributeSet.h"
+#include "EonBound/Systems/EonBound_PlayerControler.h"
 #include "EonBound/UI/CombatHUD_UserWidget.h"
 #include "GameFramework/PlayerController.h"
+#include "EonBound/Combat/EonBound_CombatCameraActor.h"
 
 
 UEonBound_CombatManager::UEonBound_CombatManager()
@@ -29,13 +31,6 @@ void UEonBound_CombatManager::StartCombat()
 	SelectedTarget = nullptr;
 	
 	EndSkillTargeting();
-
-	CurrentTurnIndex = 0;
-	RoundNumber = 1;
-
-	TargetingMode = ECombatTargetingMode::TargetEnemy;
-
-	TurnOrder.Reset();
 
 	// Un combat ne peut pas commencer si l'une des deux équipes est vide.
 	if (!ValidateCombatants())
@@ -116,9 +111,6 @@ void UEonBound_CombatManager::StartCombat()
 	CombatHUD->SetButtonVisibility(ECombatHUDState::Skill, false);
 	CombatHUD->SetButtonVisibility(ECombatHUDState::Ult, false);
 
-	CurrentTurnIndex = 0;
-	RoundNumber = 1;
-
 	SetCombatState(EEonBound_CombatState::WaitingForTurn);
 	StartGaugeCharging();
 	RefreshTurnOrderPreview();
@@ -130,12 +122,6 @@ void UEonBound_CombatManager::RequestPlayerBasicAttack(AEonBound_Character* Atta
 		TEXT("[Combat] RequestPlayerBasicAttack called. State: %s | Active: %s | Target: %s | Enemies: %d"),
 			*UEnum::GetValueAsString(CombatState),*GetNameSafe(ActiveCombatant),*GetNameSafe(AttackTarget),
 				EnemyCombatants.Num());
-
-	if (bSkillTargeting)
-	{
-		CancelTargeting();
-		return;
-	}
 	
 	if (!PlayerCombatants.Contains(ActiveCombatant))
 	{
@@ -201,6 +187,8 @@ void UEonBound_CombatManager::RequestPlayerBasicAttack(AEonBound_Character* Atta
 	}
 	
 	AttackTarget->SetTargetIndicationVisibility(false);
+	ActiveCommand = ECombatCommand::None;
+	SelectedTarget = nullptr;
 	
 	FString AttackerName = Attacker->GetName();
 	UE_LOG(LogTemp, Error, TEXT("The attacker is %s"), *AttackerName);
@@ -211,8 +199,9 @@ void UEonBound_CombatManager::RequestPlayerBasicAttack(AEonBound_Character* Atta
 		CombatHUD->SetButtonVisibility(ECombatHUDState::Skill,false);
 		CombatHUD->SetButtonVisibility(ECombatHUDState::Ult, false);
 	}
-
-	TargetingMode = ECombatTargetingMode::TargetEnemy;
+	
+	RefreshTurnOrderPreview();
+	
 }
 
 void UEonBound_CombatManager::NotifyActionFinished()
@@ -235,12 +224,6 @@ void UEonBound_CombatManager::NotifyActionFinished()
 	if (CombatState == EEonBound_CombatState::Victory || CombatState == EEonBound_CombatState::Defeat)
 	{
 		return;
-	}
-	
-	// Si la cible est morte, choisir un autre ennemi vivant.
-	if (!IsValid(SelectedTarget) || !IsCombatantAlive(SelectedTarget))
-	{
-		SelectFirstLivingEnemy();
 	}
 	
 	// Passe au tour suivant.
@@ -274,11 +257,29 @@ void UEonBound_CombatManager::CheckCombatEnd()
 			bAnyEnemyAlive = true;
 			break;
 		}
+		
 	}
 
 	// Si l'une des équipes est entièrement éliminée, le combat se termine.
 	if (!bAnyEnemyAlive)
 	{
+		if (bAnyPlayerAlive && CurrentWaveIndex + 1 < TotalWaves)
+		{
+			CurrentWaveIndex++;
+			
+			for (AEonBound_Character* Enemy : EnemyCombatants)
+			{
+				if (IsValid(Enemy))
+				{
+					Enemy->Destroy();
+				}
+			}
+			
+			EnemyCombatants.Reset();  // on retire les morts de la vague précédente
+			//SpawnNextWave();          // à créer : spawn + AddEnemy pour chaque ennemi
+			return;
+		}
+		
 		ClearCombatTimers();
 		
 		SetCombatState(EEonBound_CombatState::Victory);
@@ -300,10 +301,10 @@ void UEonBound_CombatManager::CheckCombatEnd()
 	}
 }
 
-EEonBound_CombatState UEonBound_CombatManager::GetCombatState() const
-{
-	return CombatState;
-}
+//EEonBound_CombatState UEonBound_CombatManager::GetCombatState() const
+//{
+//	return CombatState;
+//}
 
 void UEonBound_CombatManager::SetSelectedTarget(AEonBound_Character* RequestedTarget)
 {
@@ -312,8 +313,13 @@ void UEonBound_CombatManager::SetSelectedTarget(AEonBound_Character* RequestedTa
 		return;
 	}
 	
+	if (ActiveCommand == ECombatCommand::None)
+	{
+		return;
+	}
+	
 	// Pendant le ciblage d'une compétence, un clic choisit une cible de compétence.
-	if (bSkillTargeting)
+	if (IsSkillTargeting())
 	{
 		PickSkillTarget(RequestedTarget);
 		return;
@@ -350,31 +356,6 @@ void UEonBound_CombatManager::SetSelectedTarget(AEonBound_Character* RequestedTa
 	SelectedTarget->SetTargetIndicationVisibility(true);
 }
 
-void UEonBound_CombatManager::BeginTargeting(ECombatTargetingMode NewTargetingMode)
-{
-	if (CombatState != EEonBound_CombatState::PlayerTurn)
-	{
-		return;
-	}
-
-	if (!IsValid(ActiveCombatant))
-	{
-		return;
-	}
-
-	TargetingMode = NewTargetingMode;
-	UE_LOG(LogTemp, Warning,TEXT("[Combat] Targeting mode set to: %s"),
-		TargetingMode == ECombatTargetingMode::TargetAlly? TEXT("TargetAlly"): TEXT("TargetEnemy"));
-
-	// Masquer l'indication de l'ancien ennemi sélectionné.
-	if (IsValid(SelectedTarget))
-	{
-		SelectedTarget->SetTargetIndicationVisibility(false);
-	}
-
-	UE_LOG(LogTemp, Warning,TEXT("[Combat] Entered Targeting Mode."));
-}
-
 void UEonBound_CombatManager::CancelTargeting()
 {
 	if (CombatState != EEonBound_CombatState::PlayerTurn)
@@ -382,40 +363,65 @@ void UEonBound_CombatManager::CancelTargeting()
 		return;
 	}
 	
-	if (bSkillTargeting)
+	if (ActiveCommand == ECombatCommand::None)
+	{
+		return;
+	}
+	
+	EnterIdle();	
+}
+
+void UEonBound_CombatManager::ToggleBasicTargeting()
+{
+	if (CombatState != EEonBound_CombatState::PlayerTurn || !IsValid(ActiveCombatant))
+	{
+		return;
+	}
+	
+	if (ActiveCommand == ECombatCommand::Basic)
+	{
+		RequestPlayerBasicAttack(SelectedTarget);
+		return;
+	}
+	
+	if (IsSkillTargeting())
 	{
 		EndSkillTargeting();
 	}
-
-	TargetingMode = ECombatTargetingMode::TargetEnemy;
-
+		
+	ActiveCommand = ECombatCommand::Basic;
+		
 	if (IsValid(SelectedTarget) && IsCombatantAlive(SelectedTarget))
 	{
 		SelectedTarget->SetTargetIndicationVisibility(true);
+	}
+	else
+	{
+		SelectFirstLivingEnemy();
 	}
 }
 
 void UEonBound_CombatManager::ToggleSkillTargeting()
 {
-	ToggleSlotTargeting(ECombatSkillSlot::Skill);
+	ToggleSlotTargeting(ECombatCommand::Skill);
 }
 
 void UEonBound_CombatManager::ToggleUltimateTargeting()
 {
-	ToggleSlotTargeting(ECombatSkillSlot::Ultimate);
+	ToggleSlotTargeting(ECombatCommand::Ultimate);
 }
 
-void UEonBound_CombatManager::ToggleSlotTargeting(ECombatSkillSlot Slot)
+void UEonBound_CombatManager::ToggleSlotTargeting(ECombatCommand Slot)
 {
 	if (CombatState != EEonBound_CombatState::PlayerTurn || !IsValid(ActiveCombatant))
 	{
 		return;
 	}
 
-	if (bSkillTargeting)
+	if (IsSkillTargeting())
 	{
 		// Même touche : confirmer. Autre touche : changer d'emplacement.
-		if (ActiveSlot == Slot)
+		if (ActiveCommand == Slot)
 		{
 			ConfirmSkill();
 			return;
@@ -508,60 +514,6 @@ bool UEonBound_CombatManager::IsCombatantAlive(AEonBound_Character* Combatant) c
 	return ASC->GetNumericAttribute(HealthAttribute) > 0.f;
 }
 
-void UEonBound_CombatManager::BuildTurnOrder()
-{
-	TurnOrder.Reset();
-	
-	// Ajouter les combattants des deux équipes.
-	for (AEonBound_Character* Combatant : PlayerCombatants)
-	{
-		if (IsCombatantAlive(Combatant))
-		{
-			TurnOrder.Add(Combatant);
-		}
-	}
-	
-	for (AEonBound_Character* Combatant : EnemyCombatants)
-	{
-		if (IsCombatantAlive(Combatant))
-		{
-			TurnOrder.Add(Combatant);
-		}
-	}
-	
-	// Trier par Speed décroissante.
-	// En cas d'égalité, l'ordre précédent est conservé.	
-	TurnOrder.StableSort([this](const AEonBound_Character& A, const AEonBound_Character& B)
-	{
-	return GetCombatantSpeed(&A) > GetCombatantSpeed(&B);
-	});
-
-	CurrentTurnIndex = 0;
-	RoundNumber = 1;
-	
-	UE_LOG(LogTemp, Error, TEXT("The current order of play is:"));
-
-	for (int32 i = 0; i < TurnOrder.Num(); i++)
-	{
-		
-		AEonBound_Character* Actor = TurnOrder[i].Get();AEonBound_Character* Character = Cast<AEonBound_Character>(Actor);
-		if (!Character)
-		{
-			continue;
-		}
-		
-		if (TurnOrder[i])
-		{
-			UE_LOG(LogTemp, Error, TEXT("TurnOrder[%d]: %s"),i,*TurnOrder[i]->GetName());
-		}
-		else
-		{
-			UE_LOG(LogTemp, Error, TEXT("TurnOrder[%d]: nullptr"), i);
-		}
-		UE_LOG(LogTemp,Warning,TEXT("Initiative [%d] : %s | Speed = %.2f"),i,*Character->GetName(),GetCombatantSpeed(Character));
-	}
-}
-
 float UEonBound_CombatManager::GetCombatantSpeed(const AEonBound_Character* Combatant) const
 {
 	if (!IsValid(Combatant))
@@ -603,7 +555,6 @@ void UEonBound_CombatManager::StartCurrentTurn(AEonBound_Character* Combatant)
 	if (PlayerCombatants.Contains(Combatant))
 	{
 		SetCombatState(EEonBound_CombatState::PlayerTurn);
-		TargetingMode = ECombatTargetingMode::TargetEnemy;
 		
 		if (CombatHUD)
 		{
@@ -620,26 +571,9 @@ void UEonBound_CombatManager::StartCurrentTurn(AEonBound_Character* Combatant)
 			CombatHUD->SetEnergyDisplay(Combatant->GetEnergy(), UltCost > 0.f ? UltCost : Combatant->GetEnergyMax());
 		}
 
-		if (!IsCombatantAlive(SelectedTarget))
-		{
-			// Préparer la cible par défaut du joueur.
-			SelectedTarget = nullptr;
-
-			for (AEonBound_Character* Enemy : EnemyCombatants)
-			{
-				if (IsCombatantAlive(Enemy))
-				{
-					SetSelectedTarget(Enemy);
-					break;
-				}
-			}
-		}
-		else
-		{
-			SelectedTarget->SetTargetIndicationVisibility(true);
-		}
-
-		UE_LOG(LogTemp, Warning,TEXT("[Turn] Player turn: %s | Round: %d"),*GetNameSafe(ActiveCombatant),RoundNumber);
+		EnterIdle();
+		UE_LOG(LogTemp, Warning, TEXT("[Turn] Player turn: %s"), *GetNameSafe(ActiveCombatant));
+		
 	}
 	else if (EnemyCombatants.Contains(Combatant))
 	{
@@ -672,7 +606,7 @@ void UEonBound_CombatManager::SelectFirstLivingEnemy()
 		if (IsValid(Enemy) && IsCombatantAlive(Enemy))
 		{
 			SelectedTarget = Enemy;
-			SelectedTarget->SetTargetIndicationVisibility(true);
+			SelectedTarget->SetTargetIndicationVisibility(CombatState == EEonBound_CombatState::PlayerTurn);
 			return;
 		}
 	}
@@ -714,37 +648,19 @@ bool UEonBound_CombatManager::ValidateCombatants()
 	return true;
 }
 
-void UEonBound_CombatManager::OnDelayTimerFinished()
-{
-	UE_LOG(LogTemp, Warning,TEXT("[Turn] Enemy turn: %s | Round: %d"),*GetNameSafe(ActiveCombatant),RoundNumber);
-
-	if (CombatState != EEonBound_CombatState::EnemyTurn)
-	{
-		return;
-	}
-
-	if (!IsValid(ActiveCombatant))
-	{
-		return;
-	}
-	
-	StartEnemyTurn();
-}
-
 void UEonBound_CombatManager::ClearCombatTimers()
 {
 	if (GetWorld())
 	{
-		GetWorld()->GetTimerManager().ClearTimer(DelayTimerHandle);
 		GetWorld()->GetTimerManager().ClearTimer(GaugeTimerHandle);
 	}
 }
 
-void UEonBound_CombatManager::BeginSkillTargeting(ECombatSkillSlot Slot)
+void UEonBound_CombatManager::BeginSkillTargeting(ECombatCommand Slot)
 {
 
 	AEonBound_Character* Caster = ActiveCombatant;
-	const bool bUltimate = (Slot == ECombatSkillSlot::Ultimate);
+	const bool bUltimate = (Slot == ECombatCommand::Ultimate);
 
 	const FSkillTargeting* Targeting = nullptr;
 	if (IsValid(Caster))
@@ -766,7 +682,7 @@ void UEonBound_CombatManager::BeginSkillTargeting(ECombatSkillSlot Slot)
 		return;
 	}
 
-	ActiveSlot = Slot;
+	ActiveCommand = Slot;
 
 	// Masquer l'indication du ciblage normal.
 	if (IsValid(SelectedTarget))
@@ -776,8 +692,6 @@ void UEonBound_CombatManager::BeginSkillTargeting(ECombatSkillSlot Slot)
 
 	// Activer le ciblage de compétence.
 	ActiveSkillTargeting = *Targeting;
-	bSkillTargeting = true;
-	TargetingMode = (ActiveSkillTargeting.Team == ESkillTargetTeam::Ally) ? ECombatTargetingMode::TargetAlly : ECombatTargetingMode::TargetEnemy;
 
 	// Réinitialiser les cibles de compétence et l'aperçu.
 	SkillPickedTargets.Reset();
@@ -800,7 +714,7 @@ void UEonBound_CombatManager::ConfirmSkill()
 {
 	AEonBound_Character* Caster = ActiveCombatant;
 
-	if (!bSkillTargeting || CombatState != EEonBound_CombatState::PlayerTurn || !IsValid(Caster))
+	if (!IsSkillTargeting() || CombatState != EEonBound_CombatState::PlayerTurn || !IsValid(Caster))
 	{
 		return;
 	}
@@ -816,7 +730,7 @@ void UEonBound_CombatManager::ConfirmSkill()
 	Caster->SetCurrentActionTargets(Targets);
 	SetCombatState(EEonBound_CombatState::ExecutingAction);
 
-	const bool bActivated = (ActiveSlot == ECombatSkillSlot::Ultimate) ? Caster->TryUltimate() : Caster->TrySkill();
+	const bool bActivated = (ActiveCommand == ECombatCommand::Ultimate) ? Caster->TryUltimate() : Caster->TrySkill();
 
 	if (!bActivated)
 	{
@@ -834,6 +748,8 @@ void UEonBound_CombatManager::ConfirmSkill()
 		CombatHUD->SetButtonVisibility(ECombatHUDState::Skill, false);
 		CombatHUD->SetButtonVisibility(ECombatHUDState::Ult, false);
 	}
+	
+	RefreshTurnOrderPreview();
 }
 
 void UEonBound_CombatManager::EndSkillTargeting()
@@ -848,13 +764,12 @@ void UEonBound_CombatManager::EndSkillTargeting()
 
 	SkillPreviewTargets.Reset();
 	SkillPickedTargets.Reset();
-	bSkillTargeting = false;
-	TargetingMode = ECombatTargetingMode::TargetEnemy;
+	ActiveCommand = ECombatCommand::None;
 }
 
 void UEonBound_CombatManager::PickSkillTarget(AEonBound_Character* Clicked)
 {
-	if (!bSkillTargeting || !IsValid(Clicked) || !IsCombatantAlive(Clicked))
+	if (!IsSkillTargeting() || !IsValid(Clicked) || !IsCombatantAlive(Clicked))
 	{
 		return;
 	}
@@ -1110,27 +1025,30 @@ void UEonBound_CombatManager::TickGauges()
 		return;
 	}
 
-	auto Charge = [this, DeltaTime](const TArray<TObjectPtr<AEonBound_Character>>& Team)
+	const TArray<FSimulatedGauge> Gauges = GetGauges();
+	const int32 NextIndex = FindNextToPlay(Gauges);
+
+	if (NextIndex == INDEX_NONE)
 	{
-		for (AEonBound_Character* Combatant : Team)
-		{
-			if (!IsCombatantAlive(Combatant))
-			{
-				continue;
-			}
+		return;
+	}
 
-			Combatant->SetActionGauge(Combatant->GetActionGauge() + GetCombatantSpeed(Combatant) * GaugeFillRate * DeltaTime);
-		}
-	};
+	// Est-ce que le prochain arrive à 100 pendant ce tick ?
+	const float TimeToReady = GetTimeToReady(Gauges[NextIndex]);
+	const bool bReady = TimeToReady <= DeltaTime;
 
-	Charge(PlayerCombatants);
-	Charge(EnemyCombatants);
+	// Si oui, on s'arrête pile à ce moment pour ne pas trop charger les autres.
+	const float ChargeTime = bReady ? TimeToReady : DeltaTime;
 
-	// Un perso à 100 prend la main : on arrête la charge pendant son tour.
-	if (AEonBound_Character* Ready = FindReadyCombatant())
+	for (const FSimulatedGauge& Entry : Gauges)
+	{
+		Entry.Character->SetActionGauge(Entry.Gauge + Entry.Rate * ChargeTime);
+	}
+
+	if (bReady)
 	{
 		World->GetTimerManager().ClearTimer(GaugeTimerHandle);
-		StartCurrentTurn(Ready);
+		StartCurrentTurn(Gauges[NextIndex].Character);
 	}
 }
 
@@ -1145,35 +1063,6 @@ void UEonBound_CombatManager::ResumeGaugeCharging()
 
 	LastGaugeTime = World->GetTimeSeconds();
 	World->GetTimerManager().SetTimer(GaugeTimerHandle, this, &UEonBound_CombatManager::TickGauges, 0.05f, true);
-}
-
-AEonBound_Character* UEonBound_CombatManager::FindReadyCombatant() const
-{
-	AEonBound_Character* Best = nullptr;
-
-	auto Consider = [&](const TArray<TObjectPtr<AEonBound_Character>>& Team)
-	{
-		for (AEonBound_Character* Combatant : Team)
-		{
-			if (!IsCombatantAlive(Combatant) || Combatant->GetActionGauge() < UEonBound_AttributeSet::ActionGaugeMax)
-			{
-				continue;
-			}
-
-			// Plus grande jauge d'abord ; à égalité, la plus grande Speed.
-			if (!Best
-				|| Combatant->GetActionGauge() > Best->GetActionGauge()
-				|| (Combatant->GetActionGauge() == Best->GetActionGauge() && GetCombatantSpeed(Combatant) > GetCombatantSpeed(Best)))
-			{
-				Best = Combatant;
-			}
-		}
-	};
-
-	Consider(PlayerCombatants);
-	Consider(EnemyCombatants);
-
-	return Best;
 }
 
 void UEonBound_CombatManager::FinishTurn()
@@ -1191,84 +1080,45 @@ void UEonBound_CombatManager::FinishTurn()
 
 TArray<AEonBound_Character*> UEonBound_CombatManager::PredictTurnOrder(int32 Count) const
 {
-	// Copie de travail : on ne touche jamais aux vraies jauges.
-	struct FSimulatedGauge
-	{
-		AEonBound_Character* Character = nullptr;
-		float Gauge = 0.f;
-		float Rate = 0.f; // Jauge gagnée par seconde
-	};
+	TArray<AEonBound_Character*> Result;
+	TArray<FSimulatedGauge> Gauges = GetGauges();
 
-	// Pendant une action, la jauge du perso actif est encore à 100 mais retombera à 0.
-	const bool bSomeoneActing = CombatState == EEonBound_CombatState::PlayerTurn || CombatState == EEonBound_CombatState::EnemyTurn
+	const bool bSomeoneActing = CombatState == EEonBound_CombatState::PlayerTurn|| CombatState == EEonBound_CombatState::EnemyTurn
 		|| CombatState == EEonBound_CombatState::ExecutingAction;
 
-	TArray<FSimulatedGauge> Simulated;
-
-	auto AddTeam = [&](const TArray<TObjectPtr<AEonBound_Character>>& Team)
-	{
-		for (AEonBound_Character* Combatant : Team)
-		{
-			if (!IsCombatantAlive(Combatant))
-			{
-				continue;
-			}
-
-			FSimulatedGauge Entry;
-			Entry.Character = Combatant;
-			Entry.Gauge = (bSomeoneActing && Combatant == ActiveCombatant) ? 0.f : Combatant->GetActionGauge();
-			Entry.Rate = GetCombatantSpeed(Combatant) * GaugeFillRate;
-			Simulated.Add(Entry);
-		}
-	};
-
-	AddTeam(PlayerCombatants);
-	AddTeam(EnemyCombatants);
-
-	TArray<AEonBound_Character*> Result;
-
-	// Pendant une action, le perso actif est affiché en premier.
+	// Celui qui joue est affiché en premier, et sa jauge va retomber à 0.
 	if (bSomeoneActing && IsValid(ActiveCombatant))
 	{
 		Result.Add(ActiveCombatant);
-	}
 
-	const float GaugeMax = UEonBound_AttributeSet::ActionGaugeMax;
-
-	for (int32 Step = 0; Step < Count; ++Step)
-	{
-		int32 BestIndex = INDEX_NONE;
-		float BestTime = TNumericLimits<float>::Max();
-
-		for (int32 i = 0; i < Simulated.Num(); ++i)
+		for (FSimulatedGauge& Entry : Gauges)
 		{
-			if (Simulated[i].Rate <= 0.f)
+			if (Entry.Character == ActiveCombatant)
 			{
-				continue;
-			}
-
-			const float TimeToReady = FMath::Max(GaugeMax - Simulated[i].Gauge, 0.f) / Simulated[i].Rate;
-
-			if (TimeToReady < BestTime)
-			{
-				BestTime = TimeToReady;
-				BestIndex = i;
+				Entry.Gauge = 0.f;
 			}
 		}
+	}
 
-		if (BestIndex == INDEX_NONE)
+	while (Result.Num() < Count)
+	{
+		const int32 NextIndex = FindNextToPlay(Gauges);
+
+		if (NextIndex == INDEX_NONE)
 		{
 			break;
 		}
 
-		// Tout le monde avance du temps écoulé, puis le gagnant repart de zéro.
-		for (FSimulatedGauge& Entry : Simulated)
+		// Tout le monde avance jusqu'à ce que le prochain soit prêt.
+		const float Time = GetTimeToReady(Gauges[NextIndex]);
+
+		for (FSimulatedGauge& Entry : Gauges)
 		{
-			Entry.Gauge = FMath::Min(Entry.Gauge + Entry.Rate * BestTime, GaugeMax);
+			Entry.Gauge = FMath::Min(Entry.Gauge + Entry.Rate * Time, UEonBound_AttributeSet::ActionGaugeMax);
 		}
 
-		Result.Add(Simulated[BestIndex].Character);
-		Simulated[BestIndex].Gauge = 0.f;
+		Result.Add(Gauges[NextIndex].Character);
+		Gauges[NextIndex].Gauge = 0.f;
 	}
 
 	return Result;
@@ -1286,4 +1136,210 @@ void UEonBound_CombatManager::RefreshTurnOrderPreview()
 		|| CombatState == EEonBound_CombatState::ExecutingAction;
 
 	CombatHUD->UpdateTurnOrder(PredictTurnOrder(TurnPreviewCount), bSomeoneActing);
+}
+
+void UEonBound_CombatManager::AddEnemy(AEonBound_Character* Enemy)
+{
+	if (!IsValid(Enemy))
+	{
+		return;
+	}
+
+	Enemy->SetCombatManager(this);      // sinon le combat se bloque
+	Enemy->SetActionGauge(0.f);
+	Enemy->SetTargetIndicationVisibility(false);
+	EnemyCombatants.Add(Enemy);
+
+	RefreshTurnOrderPreview();          // il apparaît dans l'ordre des tours
+}
+
+TArray<UEonBound_CombatManager::FSimulatedGauge> UEonBound_CombatManager::GetGauges() const
+{
+	// Les alliés, puis les ennemis, dans une seule liste.
+	TArray<AEonBound_Character*> Everyone;
+	for (AEonBound_Character* Player : PlayerCombatants) { Everyone.Add(Player); }
+	for (AEonBound_Character* Enemy : EnemyCombatants) { Everyone.Add(Enemy); }
+
+	TArray<FSimulatedGauge> Gauges;
+
+	for (AEonBound_Character* Combatant : Everyone)
+	{
+		if (!IsCombatantAlive(Combatant))
+		{
+			continue;
+		}
+
+		// Crée une entrée simulée pour chaque combattant vivant.
+		FSimulatedGauge Entry;
+		Entry.Character = Combatant;
+		Entry.Gauge = Combatant->GetActionGauge();
+		Entry.Rate = GetCombatantSpeed(Combatant) * GaugeFillRate;
+		Gauges.Add(Entry);
+	}
+
+	return Gauges;
+}
+
+float UEonBound_CombatManager::GetTimeToReady(const FSimulatedGauge& Entry) const
+{
+	// Retourne le temps restant avant que le combattant soit prêt à agir.
+	return FMath::Max(UEonBound_AttributeSet::ActionGaugeMax - Entry.Gauge, 0.f) / Entry.Rate;
+}
+
+int32 UEonBound_CombatManager::FindNextToPlay(const TArray<FSimulatedGauge>& Gauges) const
+{
+	int32 BestIndex = INDEX_NONE;
+	float BestTime = 0.f;
+
+	for (int32 i = 0; i < Gauges.Num(); ++i)
+	{
+		// Vitesse nulle : il ne jouera jamais (et on évite de diviser par 0).
+		if (Gauges[i].Rate <= 0.f)
+		{
+			continue;
+		}
+
+		const float Time = GetTimeToReady(Gauges[i]);
+
+		// Détermine si ce combattant est le meilleur candidat pour jouer ensuite.
+		const bool bFirstFound = BestIndex == INDEX_NONE;
+		const bool bSooner = Time < BestTime - 0.001f;
+		const bool bSameTime = FMath::Abs(Time - BestTime) <= 0.001f;
+
+		if (bFirstFound || bSooner || (bSameTime && Gauges[i].Rate > Gauges[BestIndex].Rate))
+		{
+			BestIndex = i;
+			BestTime = Time;
+		}
+	}
+
+	return BestIndex;
+}
+
+void UEonBound_CombatManager::EnterIdle()
+{
+	EndSkillTargeting();
+	
+	if (IsValid(SelectedTarget))
+	{
+		SelectedTarget->SetTargetIndicationVisibility(false);
+	}
+	
+	SelectedTarget = nullptr;
+	
+	BlendCameraToBase();
+}
+
+void UEonBound_CombatManager::BlendCameraToBase()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+	
+	AEonBound_PlayerControler* PlayerController = Cast<AEonBound_PlayerControler>(GetWorld()->GetFirstPlayerController());
+	if (PlayerController)
+	{
+		AEonBound_CombatCameraActor* CameraActor = PlayerController->GetCombatCamera();
+		
+		if (CameraActor)
+		{
+			CameraActor->BlendToBase(0.6f);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("BlendCameraToBase: CameraActor is nullptr"));
+		}
+	}
+}
+
+void UEonBound_CombatManager::GetSelectableTargets(TArray<AEonBound_Character*>& OutTargets) const
+{
+	OutTargets.Reset();
+	
+	if (IsSkillTargeting())
+	{
+		const TArray<TObjectPtr<AEonBound_Character>>& Team = ActiveSkillTargeting.Team == ESkillTargetTeam::Ally ? PlayerCombatants : EnemyCombatants;
+
+		for (AEonBound_Character* Member : Team)
+		{
+			if (IsCombatantAlive(Member))
+			{
+				OutTargets.Add(Member);
+			}
+		}
+	}
+	else if (ActiveCommand == ECombatCommand::Basic)
+	{
+		for (AEonBound_Character* Enemy : EnemyCombatants)
+		{
+			if (IsCombatantAlive(Enemy))
+			{
+				OutTargets.Add(Enemy);
+			}
+		}
+	}
+	
+	OutTargets.Sort([](const AEonBound_Character& A, const AEonBound_Character& B)
+	{
+		return A.GetSlotIndex() < B.GetSlotIndex();
+	});
+}
+
+AEonBound_Character* UEonBound_CombatManager::GetFocusedTarget() const
+{
+	if (ECombatCommand::Basic == ActiveCommand)
+	{
+		return SelectedTarget;
+	}
+	else if (IsSkillTargeting() && !SkillPickedTargets.IsEmpty())
+	{
+		return SkillPickedTargets[0];
+	}
+	else
+	{
+		return nullptr;
+	}
+}
+
+void UEonBound_CombatManager::CycleTarget(int32 Direction)
+{
+	if (CombatState != EEonBound_CombatState::PlayerTurn || ActiveCommand == ECombatCommand::None || !IsValid(ActiveCombatant))
+	{
+		return;
+	}
+	
+	if (IsSkillTargeting() && (ActiveSkillTargeting.Pattern == ESkillTargetPattern::MultiSelect 
+		|| ActiveSkillTargeting.Pattern == ESkillTargetPattern::All))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Combat] Cannot cycle targets in MultiSelect or All mode."));
+		return; 
+	}
+	
+	TArray<AEonBound_Character*> SelectableTargets;
+	GetSelectableTargets(SelectableTargets);
+	
+	if (SelectableTargets.Num() < 2)
+	{
+		return; // pas de cycle si une seule cible
+	}
+	
+	AEonBound_Character* NavigationFocusTarget = GetFocusedTarget();
+	
+	const int32 CurrentIndex = SelectableTargets.Find(NavigationFocusTarget);
+	
+	// La cible en focus n'est plus dans la liste (morte, par exemple) : on prend la première.
+	if (CurrentIndex == INDEX_NONE)
+	{
+		SetSelectedTarget(SelectableTargets[0]);
+		return;
+	}
+
+	// Cible suivante, avec retour au début ou à la fin de la liste.
+	const int32 NextIndex = (CurrentIndex + Direction + SelectableTargets.Num()) % SelectableTargets.Num();
+
+	UE_LOG(LogTemp, Warning, TEXT("[Combat] CycleTarget : %s -> %s"),
+		*GetNameSafe(NavigationFocusTarget), *GetNameSafe(SelectableTargets[NextIndex]));
+
+	SetSelectedTarget(SelectableTargets[NextIndex]);
 }
