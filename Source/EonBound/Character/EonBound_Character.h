@@ -4,9 +4,11 @@
 
 #include "CoreMinimal.h"
 #include "AbilitySystemInterface.h"
+#include "EonBound/GAS/Abilities/EonBound_SkillTypes.h"
 #include "GameFramework/Character.h"
 #include "EonBound_Character.generated.h"
 
+class UEonBound_GA_NormalAttack;
 class UEonBound_AbilitySystemComponent;
 class UEonBound_AttributeSet;	
 class UGameplayAbility;
@@ -50,7 +52,7 @@ public:
 	
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "GAS")
-	TSubclassOf<UGameplayAbility> BasicAttackAbility;
+	TSubclassOf<UEonBound_GA_NormalAttack> BasicAttackAbility;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "GAS")
 	TSubclassOf<UEonBound_GA_Skill> SkillAbility;
@@ -159,5 +161,9 @@ public:
 	
 	UFUNCTION(BlueprintCallable, Category = "Combat|Damage Numbers")
 	void SpawnDamageNumber(float Amount, bool bIsCritical);
+	
+	const FCombatViewPointSetup* GetBasicShot() const;
+	const FCombatViewPointSetup* GetSkillShot() const;
+	const FCombatViewPointSetup* GetUltimateShot() const;
 	
 };

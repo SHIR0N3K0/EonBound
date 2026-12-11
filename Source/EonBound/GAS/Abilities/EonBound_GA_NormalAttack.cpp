@@ -120,7 +120,7 @@ void UEonBound_GA_NormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle
 	
 	//Delay the end of the ability to allow the animation to play before ending the ability.
 	ActorInfoCopy = ActorInfo;
-	GetWorld()->GetTimerManager().SetTimer(AnimDelayTimerHandle,this, &UEonBound_GA_NormalAttack::OnDelayTimerFinished,2.0f,false);
+	GetWorld()->GetTimerManager().SetTimer(AnimDelayTimerHandle,this, &UEonBound_GA_NormalAttack::OnDelayTimerFinished,DelayTimer,false);
 	
 }
 

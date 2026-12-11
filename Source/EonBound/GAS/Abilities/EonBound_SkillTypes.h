@@ -41,31 +41,31 @@ enum class ECombatViewPoint : uint8
 {
 	Caster,
 	AllyTeam,
-	EnnemyTeam
+	EnemyTeam
 };
 
 USTRUCT(BlueprintType)
-struct FSkillViewPointSetup
+struct FCombatViewPointSetup
 {
 	GENERATED_BODY()
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera")
 	ECombatViewPoint Anchor = ECombatViewPoint::Caster;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera")
-	FVector Offset = FVector(-350, 140, 170);
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera")
-	ECombatViewPoint AimAt = ECombatViewPoint::EnnemyTeam;
+	FVector Offset = FVector(-480, 250, 100);
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera")
-	FVector AimOffset = FVector(-350, 140, 170);
+	ECombatViewPoint AimAt = ECombatViewPoint::EnemyTeam;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera")
+	FVector AimOffset = FVector(0, 0, 0);
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera", meta = (ClampMin = "0", ClampMax = "1"))
 	float SelectedTargetWeight = 0.25f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera", meta = (ClampMin = "10", ClampMax = "120"))
-	float FOV = 70.0f;
+	float FOV = 60.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera", meta = (ClampMin = "0"))
 	float BlendTime = 0.6f;

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Abilities/GameplayAbility.h"
+#include "EonBound_SkillTypes.h"
 #include "EonBound_GA_NormalAttack.generated.h"
 
 /**
@@ -36,4 +37,14 @@ protected:
 	
 	UPROPERTY(EditDefaultsOnly, Category = "Energy", meta = (ClampMin = "0"))
 	float EnergyGain = 20.f;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera")
+	FCombatViewPointSetup TargetingShot;
+	
+	UPROPERTY()
+	float DelayTimer = 0.3f;
+	
+public:
+	
+	const FCombatViewPointSetup& GetTargetingShot() const { return TargetingShot; }
 };

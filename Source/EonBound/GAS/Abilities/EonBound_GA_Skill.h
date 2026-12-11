@@ -28,6 +28,8 @@ public:
 	const FSkillTargeting& GetTargeting() const { return Targeting; }
 	const FGameplayTag& GetCooldownTag() const { return CooldownTag; }
 	
+	const FCombatViewPointSetup& GetTargetingShot() const { return TargetingShot; }
+	
 protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Targeting")
@@ -50,11 +52,14 @@ protected:
 	void ApplySkillCooldown(const FGameplayAbilityActorInfo* ActorInfo);
 	
 	// Fin d'action commune : attend Delay secondes, prévient le CombatManager, puis termine l'ability.
-	void FinishSkillAction(float Delay = 2.0f);
+	void FinishSkillAction(float Delay = 0.3f);
 	
 	// Énergie gagnée par le lanceur à la fin de la compétence.
 	UPROPERTY(EditDefaultsOnly, Category = "Energy", meta = (ClampMin = "0"))
 	float EnergyGain = 30.f;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera")
+	FCombatViewPointSetup TargetingShot;
 
 private:
 	void OnFinishSkillActionTimer();

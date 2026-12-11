@@ -4,6 +4,7 @@
 #include "EonBound_Character.h"
 
 #include "EonBound/GAS/Abilities/EonBound_GA_Skill.h"
+#include "EonBound/GAS/Abilities/EonBound_GA_NormalAttack.h"
 #include "AbilitySystemComponent.h"
 #include "EonBound/UI/FocusUserWidget.h"
 #include "Components/WidgetComponent.h"
@@ -404,4 +405,34 @@ void AEonBound_Character::SetActionGauge(float Value)
 
 	EonBound_ASC->SetNumericAttributeBase(UEonBound_AttributeSet::GetATBAttribute(),
 		FMath::Clamp(Value, 0.f, UEonBound_AttributeSet::ActionGaugeMax));
+}
+
+const FCombatViewPointSetup* AEonBound_Character::GetBasicShot() const
+{
+	if (!BasicAttackAbility)
+	{
+		return nullptr;
+	}
+
+	return &BasicAttackAbility->GetDefaultObject<UEonBound_GA_NormalAttack>()->GetTargetingShot();
+}
+
+const FCombatViewPointSetup* AEonBound_Character::GetSkillShot() const
+{
+	if (!SkillAbility)
+	{
+		return nullptr;
+	}
+
+	return &SkillAbility->GetDefaultObject<UEonBound_GA_Skill>()->GetTargetingShot();
+}
+
+const FCombatViewPointSetup* AEonBound_Character::GetUltimateShot() const
+{
+	if (!UltimateAbility)
+	{
+		return nullptr;
+	}
+
+	return &UltimateAbility->GetDefaultObject<UEonBound_GA_Ultimate>()->GetTargetingShot();
 }

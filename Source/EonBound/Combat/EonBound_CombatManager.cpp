@@ -186,6 +186,12 @@ void UEonBound_CombatManager::RequestPlayerBasicAttack(AEonBound_Character* Atta
 		return;
 	}
 	
+	// Le perso qui vient d'agir repart de zéro, puis la charge reprend.
+	if (IsValid(ActiveCombatant))
+	{
+		ActiveCombatant->SetActionGauge(0.f);
+	}
+	
 	AttackTarget->SetTargetIndicationVisibility(false);
 	ActiveCommand = ECombatCommand::None;
 	SelectedTarget = nullptr;
@@ -336,6 +342,7 @@ void UEonBound_CombatManager::SetSelectedTarget(AEonBound_Character* RequestedTa
 
 		// La sélection actuelle n'est plus valide : trouver un remplaçant.
 		SelectFirstLivingEnemy();
+		RefreshTargetingCamera();
 		return;
 	}
 		
@@ -354,6 +361,8 @@ void UEonBound_CombatManager::SetSelectedTarget(AEonBound_Character* RequestedTa
 		// Met à jour la cible actuelle.
 	SelectedTarget = RequestedTarget;
 	SelectedTarget->SetTargetIndicationVisibility(true);
+	
+	RefreshTargetingCamera();
 }
 
 void UEonBound_CombatManager::CancelTargeting()
@@ -399,6 +408,8 @@ void UEonBound_CombatManager::ToggleBasicTargeting()
 	{
 		SelectFirstLivingEnemy();
 	}
+	
+	RefreshTargetingCamera();
 }
 
 void UEonBound_CombatManager::ToggleSkillTargeting()
@@ -704,6 +715,7 @@ void UEonBound_CombatManager::BeginSkillTargeting(ECombatCommand Slot)
 	}
 
 	RefreshSkillPreview();
+	RefreshTargetingCamera();
 
 	UE_LOG(LogTemp, Warning, TEXT("[Combat] Ciblage de compétence : équipe %s, motif %d."),
 		ActiveSkillTargeting.Team == ESkillTargetTeam::Ally ? TEXT("Ally") : TEXT("Enemy"),
@@ -729,6 +741,12 @@ void UEonBound_CombatManager::ConfirmSkill()
 
 	Caster->SetCurrentActionTargets(Targets);
 	SetCombatState(EEonBound_CombatState::ExecutingAction);
+	
+	// Le perso qui vient d'agir repart de zéro, puis la charge reprend.
+	if (IsValid(ActiveCombatant))
+	{
+		ActiveCombatant->SetActionGauge(0.f);
+	}
 
 	const bool bActivated = (ActiveCommand == ECombatCommand::Ultimate) ? Caster->TryUltimate() : Caster->TrySkill();
 
@@ -811,6 +829,7 @@ void UEonBound_CombatManager::PickSkillTarget(AEonBound_Character* Clicked)
 	}
 
 	RefreshSkillPreview();
+	RefreshTargetingCamera();
 }
 
 void UEonBound_CombatManager::RefreshSkillPreview()
@@ -1067,11 +1086,8 @@ void UEonBound_CombatManager::ResumeGaugeCharging()
 
 void UEonBound_CombatManager::FinishTurn()
 {
-	// Le perso qui vient d'agir repart de zéro, puis la charge reprend.
-	if (IsValid(ActiveCombatant))
-	{
-		ActiveCombatant->SetActionGauge(0.f);
-	}
+	
+	RefreshTargetingCamera();
 
 	SetCombatState(EEonBound_CombatState::WaitingForTurn);
 	RefreshTurnOrderPreview();
@@ -1227,7 +1243,7 @@ void UEonBound_CombatManager::EnterIdle()
 	
 	SelectedTarget = nullptr;
 	
-	BlendCameraToBase();
+	RefreshTargetingCamera();
 }
 
 void UEonBound_CombatManager::BlendCameraToBase()
@@ -1342,4 +1358,179 @@ void UEonBound_CombatManager::CycleTarget(int32 Direction)
 		*GetNameSafe(NavigationFocusTarget), *GetNameSafe(SelectableTargets[NextIndex]));
 
 	SetSelectedTarget(SelectableTargets[NextIndex]);
+}
+
+FVector UEonBound_CombatManager::GetViewPointLocation(ECombatViewPoint Point) const
+{
+	switch (Point)
+	{
+	case ECombatViewPoint::Caster:
+		{
+			if (IsValid(ActiveCombatant))
+			{
+				FVector Location = ActiveCombatant->GetActorLocation();
+				return Location;
+			}
+			return FVector(0, 0, 0);
+		}
+		
+	case ECombatViewPoint::AllyTeam:
+		{
+			if (PlayerCombatants.Num() > 0)
+			{
+				FVector Location = FVector::ZeroVector;
+				int32 Count = 0;
+				for (AEonBound_Character* Ally : PlayerCombatants)
+				{
+					if (IsValid(Ally))
+					{
+						Location += Ally->GetActorLocation();
+						Count++;
+					}
+				}
+				if (Count > 0)
+				{
+					return Location / Count; 
+				}
+			}
+			return FVector(0, 0, 0);
+		}
+	
+	case ECombatViewPoint::EnemyTeam:
+		{
+			if (EnemyCombatants.Num() > 0)
+			{
+				FVector Location = FVector::ZeroVector;
+				int32 Count = 0;
+				for (AEonBound_Character* Enemy : EnemyCombatants)
+				{
+					if (IsValid(Enemy))
+					{
+						Location += Enemy->GetActorLocation();
+						Count++;
+					}
+				}
+				if (Count > 0)
+				{
+					return Location / Count;
+				}
+			}
+		}
+	}
+	return FVector (0,0,0);
+}
+
+FRotator UEonBound_CombatManager::GetFormationRotation() const
+{
+	FVector CenterAllyTeam = GetViewPointLocation(ECombatViewPoint::AllyTeam);
+	FVector CenterEnemyTeam = GetViewPointLocation(ECombatViewPoint::EnemyTeam);
+	FVector Direction = CenterEnemyTeam - CenterAllyTeam;
+	Direction.Z = 0.f; // Ignore la composante verticale pour la rotation.
+	
+	if (!Direction.IsNearlyZero())
+	{
+		return Direction.Rotation();
+	}
+	else
+	{
+		return FRotator::ZeroRotator;
+	}
+}
+
+FCameraPoses UEonBound_CombatManager::BuildShotPose(const FCombatViewPointSetup& Setup,
+	const AEonBound_Character* Focus) const
+{
+	FRotator ShotFrame = GetFormationRotation();
+	FVector AnchorLocation = GetViewPointLocation(Setup.Anchor);
+	FVector AimAtLocation = GetViewPointLocation(Setup.AimAt);
+	
+	FVector AnchorDirection = AimAtLocation - AnchorLocation;
+	AnchorDirection.Z = 0.f;
+	
+	if (!AnchorDirection.IsNearlyZero(1.0f))
+	{
+		ShotFrame = AnchorDirection.Rotation();
+	}
+	
+	FVector CameraLocation = AnchorLocation + ShotFrame.RotateVector(Setup.Offset);
+	FVector AimPoint = AimAtLocation + ShotFrame.RotateVector(Setup.AimOffset);
+	FRotator BaseRotation = (AimPoint - CameraLocation).Rotation();
+	FRotator FinalRotation = BaseRotation;
+	
+	 
+	if (IsValid(Focus) && Setup.SelectedTargetWeight > 0.f)
+	{
+		FRotator LookAt = (Focus->GetActorLocation() - CameraLocation).Rotation();
+		
+		FinalRotation = FQuat::Slerp(BaseRotation.Quaternion(), LookAt.Quaternion(), 
+			Setup.SelectedTargetWeight).Rotator();
+		
+	}
+	return FCameraPoses(CameraLocation, FinalRotation, Setup.FOV);
+}
+
+AEonBound_CombatCameraActor* UEonBound_CombatManager::GetCombatCamera() const
+{
+	if (!GetWorld())
+	{
+		return nullptr;
+	}
+	
+	AEonBound_PlayerControler* PlayerController = Cast<AEonBound_PlayerControler>(GetWorld()->GetFirstPlayerController());
+	
+	if (!PlayerController)
+	{
+		return nullptr;
+	}
+	return PlayerController->GetCombatCamera();
+}
+
+void UEonBound_CombatManager::RefreshTargetingCamera()
+{
+
+	if (ActiveCommand != ECombatCommand::None && !IsValid(ActiveCombatant))
+	{
+		return;
+	}
+	
+	switch (ActiveCommand)
+	{
+		case ECombatCommand::None:
+			{
+				BlendCameraToBase();
+			}
+		break;
+		case ECombatCommand::Basic:
+			{
+				ApplyShot(ActiveCombatant->GetBasicShot());
+			}
+		break;
+		case ECombatCommand::Skill:
+			{
+				ApplyShot(ActiveCombatant->GetSkillShot());
+			}
+		break;
+	case ECombatCommand::Ultimate:
+			{
+				ApplyShot(ActiveCombatant->GetUltimateShot());
+			}
+		break;
+	}
+}
+
+void UEonBound_CombatManager::ApplyShot(const FCombatViewPointSetup* Shot)
+{
+	if (Shot == nullptr)
+	{
+		BlendCameraToBase();
+	}
+	else
+	{
+		AEonBound_CombatCameraActor* CombatCamera = GetCombatCamera();
+		if (IsValid(CombatCamera))
+		{
+			FCameraPoses CamPose = BuildShotPose(*Shot, GetFocusedTarget());
+			CombatCamera->BlendToPose(CamPose, Shot->BlendTime);
+		}
+	}
 }

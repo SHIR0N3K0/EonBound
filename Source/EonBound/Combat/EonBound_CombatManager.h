@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "EonBound_CombatCameraActor.h"
 #include "EonBound_CombatState.h"
 #include "UObject/Object.h"
 #include "EonBound/GAS/Abilities/EonBound_SkillTypes.h"
@@ -63,8 +64,7 @@ protected:
 	void ClearCombatTimers();
 	
 	// Jauge d'action : gain par seconde = Speed × GaugeFillRate.
-	float GaugeFillRate = 0.2f;
-
+	float GaugeFillRate = 0.4f;
 	FTimerHandle GaugeTimerHandle;
 	double LastGaugeTime = 0.0;
 
@@ -160,4 +160,14 @@ private:
 	TArray<TObjectPtr<AEonBound_Character>> SkillPreviewTargets;
 	
 	AEonBound_Character* GetDefaultSkillTarget() const;
+	
+	FVector GetViewPointLocation(ECombatViewPoint Point) const;
+	FRotator GetFormationRotation() const;
+	FCameraPoses BuildShotPose(const FCombatViewPointSetup& Setup, const AEonBound_Character* Focus) const;
+	
+	AEonBound_CombatCameraActor* GetCombatCamera() const;
+	void RefreshTargetingCamera();
+	
+	void ApplyShot(const FCombatViewPointSetup* Shot);
+	
 };
