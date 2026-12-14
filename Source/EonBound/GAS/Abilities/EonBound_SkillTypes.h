@@ -69,4 +69,8 @@ struct FCombatViewPointSetup
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera", meta = (ClampMin = "0"))
 	float BlendTime = 0.6f;
+	
+	// Inverse la direction de navigation du curseur (gauche/droite).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera")
+	bool bInvertNavigation = false;
 };

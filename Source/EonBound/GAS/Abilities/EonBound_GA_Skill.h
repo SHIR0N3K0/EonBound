@@ -60,6 +60,10 @@ protected:
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera")
 	FCombatViewPointSetup TargetingShot;
+	
+	// Temps d'attente avant de prévenir le CombatManager que l'action est terminée (permet à l'animation de se terminer).
+	UPROPERTY(EditDefaultsOnly, Category = "Timing", meta = (ClampMin = "0"))
+	float DelayBeforeFinish = 0.3f;
 
 private:
 	void OnFinishSkillActionTimer();

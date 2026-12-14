@@ -381,6 +381,16 @@ bool AEonBound_Character::CanUseUltimate() const
 	return Spec->Ability->CanActivateAbility(Spec->Handle, EonBound_ASC->AbilityActorInfo.Get());
 }
 
+const FSkillTargeting* AEonBound_Character::GetBasicTargeting() const
+{
+	if (!BasicAttackAbility)
+	{
+		return nullptr;
+	}
+
+	return &BasicAttackAbility->GetDefaultObject<UEonBound_GA_NormalAttack>()->GetTargeting();
+}
+
 float AEonBound_Character::GetUltimateEnergyCost() const
 {
 	if (!UltimateAbility)

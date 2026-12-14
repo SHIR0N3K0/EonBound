@@ -147,6 +147,7 @@ private:
 	
 	void GetSelectableTargets(TArray<AEonBound_Character*>& OutTargets) const;
 	AEonBound_Character* GetFocusedTarget() const;
+	const FCombatViewPointSetup* GetActiveShot() const;
 	ECombatCommand ActiveCommand = ECombatCommand::None;
 
 	FSkillTargeting ActiveSkillTargeting;

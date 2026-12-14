@@ -100,5 +100,5 @@ void UGA_Ultimate_DamageAll::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 	}
 
 	ApplySkillCooldown(ActorInfo);
-	FinishSkillAction();
+	FinishSkillAction(DelayBeforeFinish);
 }

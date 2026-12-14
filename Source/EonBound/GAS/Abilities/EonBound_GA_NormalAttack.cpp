@@ -8,7 +8,6 @@
 #include "EonBound/GAS/EonBound_AttributeSet.h"	
 #include "GameplayTagContainer.h"
 #include "EonBound/Character/EonBound_Character.h"
-#include "EonBound/Combat/EonBound_CombatManager.h"
 
 UEonBound_GA_NormalAttack::UEonBound_GA_NormalAttack()
 {
@@ -16,6 +15,7 @@ UEonBound_GA_NormalAttack::UEonBound_GA_NormalAttack()
 	//New API: Set the ability's asset tags to "Ability.BasicAttack" for identification and filtering purposes.
 	FGameplayTag BasicAttackTag = FGameplayTag::RequestGameplayTag(FName("Ability.BasicAttack"));
 	SetAssetTags(FGameplayTagContainer(BasicAttackTag));
+	EnergyGain = 20.f;
 
 }
 
@@ -25,31 +25,6 @@ void UEonBound_GA_NormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle
 {
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 	
-	// Vérifie que l'ability possède bien les informations nécessaires pour s'exécuter.
-	if (!ActorInfo || !ActorInfo->AbilitySystemComponent.IsValid())
-	{
-		EndAbility(Handle, ActorInfo, ActivationInfo,true, true);
-		return;
-	}
-	
-	
-	if (!CommitAbility(Handle, ActorInfo, ActivationInfo))
-	{
-		EndAbility(Handle,ActorInfo,ActivationInfo,true,true);
-		return;
-	}
-	
-	// ASC de l'attaquant
-
-	const float Attack = ActorInfo->AbilitySystemComponent->GetNumericAttribute(UEonBound_AttributeSet::GetAttackAttribute());
-
-	const float CritRate = FMath::Clamp(ActorInfo->AbilitySystemComponent->GetNumericAttribute(UEonBound_AttributeSet::GetCritChanceAttribute()),
-		0.f, 100.f);
-
-	const float CritDamage = FMath::Max(ActorInfo->AbilitySystemComponent->GetNumericAttribute(UEonBound_AttributeSet::GetCritDamageAttribute()),
-		0.f);
-
-	
 	// Récupère l'attaquant, sa cible actuelle et l'effet de dégâts à appliquer.
 	AEonBound_Character* Attacker = Cast<AEonBound_Character>(ActorInfo->AvatarActor.Get());
 
@@ -58,7 +33,19 @@ void UEonBound_GA_NormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle
 		EndAbility(Handle, ActorInfo, ActivationInfo,true, true);
 		return;
 	}
+	
+	if (!CommitSkill(Handle, ActorInfo, ActivationInfo))
+	{
+		return;
+	}
 
+	// ASC de l'attaquant
+	const float Attack = ActorInfo->AbilitySystemComponent->GetNumericAttribute(UEonBound_AttributeSet::GetAttackAttribute());
+	const float CritRate = FMath::Clamp(ActorInfo->AbilitySystemComponent->GetNumericAttribute(UEonBound_AttributeSet
+		::GetCritChanceAttribute()),0.f, 100.f);
+	const float CritDamage = FMath::Max(ActorInfo->AbilitySystemComponent->GetNumericAttribute(UEonBound_AttributeSet
+		::GetCritDamageAttribute()),0.f);
+	
 	// Récupère le composant GAS de la cible afin de pouvoir lui appliquer les dégâts.
 	UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Attacker->GetCurrentActionTarget());
 
@@ -67,12 +54,6 @@ void UEonBound_GA_NormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle
 		EndAbility(Handle, ActorInfo, ActivationInfo,
 			true, true);
 		return;
-	}
-	
-	//TEST
-	if (!DamageEffectClass)
-	{
-		UE_LOG(LogTemp, Error, TEXT("DamageEffectClass is not assigned."));
 	}
 
 	UE_LOG(LogTemp, Warning, TEXT("Attacker: %s | Target: %s | HasAuthority: %s"),*GetNameSafe(Attacker),
@@ -118,33 +99,6 @@ void UEonBound_GA_NormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle
 		}
 	}
 	
-	//Delay the end of the ability to allow the animation to play before ending the ability.
-	ActorInfoCopy = ActorInfo;
-	GetWorld()->GetTimerManager().SetTimer(AnimDelayTimerHandle,this, &UEonBound_GA_NormalAttack::OnDelayTimerFinished,DelayTimer,false);
+	FinishSkillAction(DelayBeforeFinish);
 	
 }
-
-void UEonBound_GA_NormalAttack::OnDelayTimerFinished()
-{
-	UE_LOG(LogTemp, Warning,TEXT("[Combat] NormalAttack: EndAbility called."));
-	
-	// Notifie le CombatManager que l'action est terminée, afin qu'il puisse passer au tour suivant.
-	if (AEonBound_Character* AttackingChar = Cast<AEonBound_Character>(ActorInfoCopy->AvatarActor.Get()))
-	{
-		AttackingChar->AddEnergy(EnergyGain);
-		
-		UE_LOG(LogTemp, Warning,TEXT("[Combat] Attacker: %s | Manager: %s"),*AttackingChar->GetName(),
-			AttackingChar->GetCombatManager()? TEXT("Valid"): TEXT("NULL"));
-		
-		if (AttackingChar->GetCombatManager())
-		{
-			UE_LOG(LogTemp, Warning,TEXT("[Combat] Calling NotifyActionFinished."));
-			AttackingChar->GetCombatManager()->NotifyActionFinished();
-		}
-		
-	}
-	
-	// Termine l'ability sans la marquer comme ayant été annulée.
-	EndAbility(CurrentSpecHandle, ActorInfoCopy, CurrentActivationInfo, true, false);
-}
-	

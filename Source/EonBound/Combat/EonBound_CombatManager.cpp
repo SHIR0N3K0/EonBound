@@ -1318,6 +1318,36 @@ AEonBound_Character* UEonBound_CombatManager::GetFocusedTarget() const
 	}
 }
 
+const FCombatViewPointSetup* UEonBound_CombatManager::GetActiveShot() const
+{
+	if (!IsValid(ActiveCombatant))
+	{
+		return nullptr;
+	}
+	
+	switch (ActiveCommand)
+	{
+		
+	case ECombatCommand::None:
+		{
+			return nullptr;
+		}
+	case ECombatCommand::Basic:
+		{
+			return ActiveCombatant->GetBasicShot();
+		}
+	case ECombatCommand::Skill:
+		{
+			return ActiveCombatant->GetSkillShot();
+		}
+	case ECombatCommand::Ultimate:
+		{
+			return ActiveCombatant->GetUltimateShot();
+		}
+	}
+	return nullptr;
+}
+
 void UEonBound_CombatManager::CycleTarget(int32 Direction)
 {
 	if (CombatState != EEonBound_CombatState::PlayerTurn || ActiveCommand == ECombatCommand::None || !IsValid(ActiveCombatant))
@@ -1351,6 +1381,12 @@ void UEonBound_CombatManager::CycleTarget(int32 Direction)
 		return;
 	}
 
+	const FCombatViewPointSetup* CurrentActiveShot = GetActiveShot();
+	if (CurrentActiveShot != nullptr && CurrentActiveShot->bInvertNavigation)
+	{
+		Direction *= -1;
+	}
+	
 	// Cible suivante, avec retour au début ou à la fin de la liste.
 	const int32 NextIndex = (CurrentIndex + Direction + SelectableTargets.Num()) % SelectableTargets.Num();
 
@@ -1493,29 +1529,7 @@ void UEonBound_CombatManager::RefreshTargetingCamera()
 		return;
 	}
 	
-	switch (ActiveCommand)
-	{
-		case ECombatCommand::None:
-			{
-				BlendCameraToBase();
-			}
-		break;
-		case ECombatCommand::Basic:
-			{
-				ApplyShot(ActiveCombatant->GetBasicShot());
-			}
-		break;
-		case ECombatCommand::Skill:
-			{
-				ApplyShot(ActiveCombatant->GetSkillShot());
-			}
-		break;
-	case ECombatCommand::Ultimate:
-			{
-				ApplyShot(ActiveCombatant->GetUltimateShot());
-			}
-		break;
-	}
+	ApplyShot(GetActiveShot());
 }
 
 void UEonBound_CombatManager::ApplyShot(const FCombatViewPointSetup* Shot)

@@ -138,6 +138,7 @@ public:
 	// Vrai si l'ultime est donné, utilisable et que l'énergie suffit.
 	bool CanUseUltimate() const;
 	
+	const FSkillTargeting* GetBasicTargeting() const;
 	
 	void AddEnergy(float Amount);
 	float GetEnergy() const;

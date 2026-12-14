@@ -110,5 +110,5 @@ void UEonBound_GA_Skill_Heal::ActivateAbility(const FGameplayAbilitySpecHandle H
 	}
 
 	ApplySkillCooldown(ActorInfo);
-	FinishSkillAction();
+	FinishSkillAction(DelayBeforeFinish);
 } 
