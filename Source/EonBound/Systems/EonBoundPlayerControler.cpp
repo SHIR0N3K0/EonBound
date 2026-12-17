@@ -113,6 +113,14 @@ void AEonBound_PlayerControler::SetupInputComponent()
 		{
 			UE_LOG(LogTemp, Error, TEXT("[Input] IA_MoveCursor is missing on %s."),*GetNameSafe(this));
 		}
+		if (ValidateAction)
+		{
+			EnhancedInputComponent->BindAction(ValidateAction,ETriggerEvent::Started,this,&AEonBound_PlayerControler::HandleValidate);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Error, TEXT("[Input] IA_Validate is missing on %s."),*GetNameSafe(this));
+		}
 	}
 }
 
@@ -205,6 +213,21 @@ void AEonBound_PlayerControler::HandleMoveCursor(const FInputActionValue& Value)
 	}
 	
 	Manager->CycleTarget(Direction);
+}
+
+void AEonBound_PlayerControler::HandleValidate()
+{
+	UE_LOG(LogTemp, Warning, TEXT("[Input] IA_Validate triggered."));
+	
+	if (!IsValid(Manager))
+	{
+		return;
+	}
+	
+	if (Manager->IsTargeting())
+	{
+		//EVENT HERE
+	}
 }
 
 void AEonBound_PlayerControler::EndPlay(const EEndPlayReason::Type EndPlayReason)

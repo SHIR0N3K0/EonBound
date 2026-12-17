@@ -37,9 +37,6 @@ public:
 	void StartCombat();
 
 	UFUNCTION(BlueprintCallable, Category = "Combat")
-	void RequestPlayerBasicAttack(AEonBound_Character* AttackTarget);
-
-	UFUNCTION(BlueprintCallable, Category = "Combat")
 	void NotifyActionFinished();
 
 	UFUNCTION(BlueprintCallable, Category = "Combat")
@@ -115,9 +112,10 @@ public:
 	void ToggleSkillTargeting();
 	void ToggleUltimateTargeting();
 	
-	bool IsSkillTargeting() const
+	bool IsTargeting() const
 	{
-		return ActiveCommand == ECombatCommand::Skill || ActiveCommand == ECombatCommand::Ultimate;
+		return ActiveCommand == ECombatCommand::Basic || ActiveCommand == ECombatCommand::Skill 
+			|| ActiveCommand == ECombatCommand::Ultimate;
 	}
 
 	void AddEnemy(AEonBound_Character* Enemy);
@@ -131,7 +129,6 @@ private:
 	bool IsCombatantAlive(AEonBound_Character* Combatant) const;
 	float GetCombatantSpeed(const AEonBound_Character* Combatant) const;
 	void StartCurrentTurn(AEonBound_Character* Combatant);
-	void SelectFirstLivingEnemy();
 	bool ValidateCombatants();
 	
 	// Ciblage des compétences
@@ -144,6 +141,12 @@ private:
 	void EnterIdle();
 	void BlendCameraToBase();
 	TArray<AEonBound_Character*> ComputeSkillTargets() const;
+	
+	UPROPERTY()
+	TObjectPtr<AEonBound_Character> CursorTarget = nullptr;
+	void SetCursorTarget(AEonBound_Character* NewCursor);
+	
+	void MoveTargetFocus(AEonBound_Character* FocusedTarget);
 	
 	void GetSelectableTargets(TArray<AEonBound_Character*>& OutTargets) const;
 	AEonBound_Character* GetFocusedTarget() const;

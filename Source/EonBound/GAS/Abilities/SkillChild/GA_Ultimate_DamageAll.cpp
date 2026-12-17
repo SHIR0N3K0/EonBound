@@ -3,10 +3,8 @@
 
 #include "EonBound/GAS/Abilities/SkillChild/GA_Ultimate_DamageAll.h"
 
-#include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "EonBound/Character/EonBound_Character.h"
-#include "EonBound/GAS/EonBound_AttributeSet.h"
 #include "EonBound/GAS/Effects/Combat/EonBound_GE_Attack.h"
 
 UGA_Ultimate_DamageAll::UGA_Ultimate_DamageAll()
@@ -16,6 +14,7 @@ UGA_Ultimate_DamageAll::UGA_Ultimate_DamageAll()
 	Targeting.Pattern = ESkillTargetPattern::All;
 	
 	DamageEffectClass = UEonBound_GE_Attack::StaticClass();
+	DamageMultiplier = 2.f;
 }
 
 void UGA_Ultimate_DamageAll::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
@@ -51,52 +50,11 @@ void UGA_Ultimate_DamageAll::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
-
-	UAbilitySystemComponent* CasterASC = ActorInfo->AbilitySystemComponent.Get();
-
-	const float Attack = CasterASC->GetNumericAttribute(UEonBound_AttributeSet::GetAttackAttribute());
-	const float CritRate = FMath::Clamp(CasterASC->GetNumericAttribute(UEonBound_AttributeSet::GetCritChanceAttribute()), 0.f, 100.f);
-	const float CritDamage = FMath::Max(CasterASC->GetNumericAttribute(UEonBound_AttributeSet::GetCritDamageAttribute()), 0.f);
-
-	const FGameplayTag DamageTag = FGameplayTag::RequestGameplayTag(FName("Data.Damage"));
-	const FGameplayTag CriticalTag = FGameplayTag::RequestGameplayTag(FName("Data.IsCritical"));
-
-	if (Caster->HasAuthority())
+	
+	// Copie des cibles : la liste du personnage sera vidée à la fin de l'action.
+	for (AEonBound_Character* Target : TArray<TObjectPtr<AEonBound_Character>>(Caster->GetCurrentActionTargets()))
 	{
-		// Copie des cibles : la liste du personnage sera vidée à la fin de l'action.
-		for (AEonBound_Character* Target : TArray<TObjectPtr<AEonBound_Character>>(Caster->GetCurrentActionTargets()))
-		{
-			if (!IsValid(Target) || Target->IsDead())
-			{
-				continue;
-			}
-
-			UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
-
-			if (!TargetASC)
-			{
-				continue;
-			}
-
-			// Un jet de critique par cible.
-			const bool bIsCritical = FMath::FRandRange(0.f, 100.f) < CritRate;
-			const float FinalDamage = Attack * DamageMultiplier * (bIsCritical ? CritDamage / 100.f : 1.f);
-
-			FGameplayEffectSpecHandle Spec = CasterASC->MakeOutgoingSpec(DamageEffectClass, GetAbilityLevel(),
-				CasterASC->MakeEffectContext());
-
-			if (!Spec.IsValid())
-			{
-				continue;
-			}
-
-			Spec.Data->SetSetByCallerMagnitude(DamageTag, FinalDamage);
-			Spec.Data->SetSetByCallerMagnitude(CriticalTag, bIsCritical ? 1.f : 0.f);
-			TargetASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
-
-			UE_LOG(LogTemp, Warning, TEXT("[Ultimate] %s : dégâts %.2f | critique : %s"),
-				*Target->GetName(), FinalDamage, bIsCritical ? TEXT("OUI") : TEXT("NON"));
-		}
+		ApplyHit(ActorInfo, Target);
 	}
 
 	ApplySkillCooldown(ActorInfo);

@@ -5,7 +5,6 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "EonBound/GAS/Effects/Combat/EonBound_GE_Attack.h"
 #include "AbilitySystemComponent.h"
-#include "EonBound/GAS/EonBound_AttributeSet.h"	
 #include "GameplayTagContainer.h"
 #include "EonBound/Character/EonBound_Character.h"
 
@@ -28,7 +27,7 @@ void UEonBound_GA_NormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle
 	// Récupère l'attaquant, sa cible actuelle et l'effet de dégâts à appliquer.
 	AEonBound_Character* Attacker = Cast<AEonBound_Character>(ActorInfo->AvatarActor.Get());
 
-	if (!Attacker || !Attacker->GetCurrentActionTarget() ||!DamageEffectClass)
+	if (!Attacker || Attacker->GetCurrentActionTargets().IsEmpty() ||!DamageEffectClass)
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo,true, true);
 		return;
@@ -38,65 +37,10 @@ void UEonBound_GA_NormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle
 	{
 		return;
 	}
-
-	// ASC de l'attaquant
-	const float Attack = ActorInfo->AbilitySystemComponent->GetNumericAttribute(UEonBound_AttributeSet::GetAttackAttribute());
-	const float CritRate = FMath::Clamp(ActorInfo->AbilitySystemComponent->GetNumericAttribute(UEonBound_AttributeSet
-		::GetCritChanceAttribute()),0.f, 100.f);
-	const float CritDamage = FMath::Max(ActorInfo->AbilitySystemComponent->GetNumericAttribute(UEonBound_AttributeSet
-		::GetCritDamageAttribute()),0.f);
 	
-	// Récupère le composant GAS de la cible afin de pouvoir lui appliquer les dégâts.
-	UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Attacker->GetCurrentActionTarget());
-
-	if (!TargetASC)
+	for (AEonBound_Character* Target : TArray<TObjectPtr<AEonBound_Character>>(Attacker->GetCurrentActionTargets()))
 	{
-		EndAbility(Handle, ActorInfo, ActivationInfo,
-			true, true);
-		return;
-	}
-
-	UE_LOG(LogTemp, Warning, TEXT("Attacker: %s | Target: %s | HasAuthority: %s"),*GetNameSafe(Attacker),
-		*GetNameSafe(Attacker ? Attacker->GetCurrentActionTarget() : nullptr),
-		Attacker && Attacker->HasAuthority() ? TEXT("true") : TEXT("false"));
-
-	// Un seul tirage par attaque.
-	const bool bIsCritical = FMath::FRandRange(0.0f, 100.0f) < CritRate;
-
-	// Le DC représente le bonus de dégâts critiques.
-	const float FinalDamage = Attack *
-		(bIsCritical ? CritDamage/100.0f : 1.f);
-
-	UE_LOG(LogTemp, Warning,TEXT("[Combat] Attack: %.2f | TC: %.2f%% | DC: %.2f%% | Critical: %s | Damage: %.2f"),
-		Attack,CritRate,CritDamage,bIsCritical ? TEXT("YES") : TEXT("NO"),FinalDamage);
-
-	// L'effet gameplay est créé et appliqué uniquement côté serveur.
-	if (Attacker->HasAuthority())
-	{
-		FGameplayEffectContextHandle Context = ActorInfo->AbilitySystemComponent->MakeEffectContext();
-
-		// Construit l'effet avec le niveau actuel de l'ability et son contexte d'exécution.
-		FGameplayEffectSpecHandle Spec = ActorInfo->AbilitySystemComponent->MakeOutgoingSpec(DamageEffectClass,
-			GetAbilityLevel(),Context);
-
-		if (Spec.IsValid())
-		{
-			const FGameplayTag DamageTag = FGameplayTag::RequestGameplayTag(FName("Data.Damage"));
-
-			const FGameplayTag CriticalTag = FGameplayTag::RequestGameplayTag(FName("Data.IsCritical"));
-
-			// Transmet les dégâts calculés.
-			Spec.Data->SetSetByCallerMagnitude(DamageTag, FinalDamage);
-
-			// Transmet si l'attaque est critique.
-			Spec.Data->SetSetByCallerMagnitude(
-				CriticalTag,
-				bIsCritical ? 1.f : 0.f
-			);
-
-			// Applique l'effet à la cible.
-			TargetASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
-		}
+		ApplyHit(ActorInfo, Target);
 	}
 	
 	FinishSkillAction(DelayBeforeFinish);

@@ -8,6 +8,8 @@
 
 #include "EonBound_GA_Skill.generated.h"
 
+
+class AEonBound_Character;
 /**
  * 
  */
@@ -45,6 +47,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Cooldown")
 	FGameplayTag CooldownTag;
 	
+	UPROPERTY(EditDefaultsOnly, Category = "Damage")
+	TSubclassOf<UGameplayEffect> DamageEffectClass;
+	
+	// Dégâts = Attaque × ce multiplicateur (avant critique).
+	UPROPERTY(EditDefaultsOnly, Category = "Damage", meta = (ClampMin = "0"))
+	float DamageMultiplier = 1.f;
+	
 	// Activation
 	bool CommitSkill(const FGameplayAbilitySpecHandle Handle,const FGameplayAbilityActorInfo* ActorInfo,const FGameplayAbilityActivationInfo ActivationInfo);
 
@@ -53,6 +62,8 @@ protected:
 	
 	// Fin d'action commune : attend Delay secondes, prévient le CombatManager, puis termine l'ability.
 	void FinishSkillAction(float Delay = 0.3f);
+	
+	bool ApplyHit(const FGameplayAbilityActorInfo* ActorInfo, AEonBound_Character* Target);
 	
 	// Énergie gagnée par le lanceur à la fin de la compétence.
 	UPROPERTY(EditDefaultsOnly, Category = "Energy", meta = (ClampMin = "0"))

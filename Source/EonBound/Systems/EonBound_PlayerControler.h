@@ -53,6 +53,9 @@ protected:
 	
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> MoveCursor;
+	
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> ValidateAction;
 
 private:
 	void HandleBasicAttack();
@@ -61,6 +64,7 @@ private:
 	void HandleInteract();
 	void HandleCancel();
 	void HandleMoveCursor(const FInputActionValue& Value);
+	void HandleValidate();
 
 	UPROPERTY()
 	TObjectPtr<UEonBound_CombatManager> Manager;

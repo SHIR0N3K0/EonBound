@@ -9,6 +9,7 @@
 #include "EonBound/Combat/EonBound_CombatManager.h"
 #include "AbilitySystemComponent.h"
 #include "EonBound/GAS/EonBound_AbilitySystemComponent.h"
+#include "EonBound/GAS/EonBound_AttributeSet.h"
 
 UEonBound_GA_Skill::UEonBound_GA_Skill()
 {
@@ -116,4 +117,57 @@ void UEonBound_GA_Skill::OnFinishSkillActionTimer()
 	}
 
 	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+}
+
+bool UEonBound_GA_Skill::ApplyHit(const FGameplayAbilityActorInfo* ActorInfo, AEonBound_Character* Target)
+{
+	
+	const FGameplayTag DamageTag = FGameplayTag::RequestGameplayTag(FName("Data.Damage"));
+	const FGameplayTag CriticalTag = FGameplayTag::RequestGameplayTag(FName("Data.IsCritical"));
+	
+	if (!ActorInfo || !ActorInfo->AbilitySystemComponent.IsValid())
+	{
+		return false;
+	}
+	
+	if (DamageEffectClass == nullptr)
+	{
+		return false;
+	}
+	
+	if (!IsValid(Target) || Target->IsDead() || !Target->GetAbilitySystemComponent())
+	{
+		return false;
+	}
+	
+	if (!ActorInfo->IsNetAuthority())
+	{
+		return false;
+	}
+	
+	UAbilitySystemComponent* CasterASC = ActorInfo->AbilitySystemComponent.Get();
+	
+	const float Attack = CasterASC->GetNumericAttribute(UEonBound_AttributeSet::GetAttackAttribute());
+	const float CritRate = FMath::Clamp(CasterASC->GetNumericAttribute(UEonBound_AttributeSet::GetCritChanceAttribute()), 0.f, 100.f);
+	const float CritDamage = FMath::Max(CasterASC->GetNumericAttribute(UEonBound_AttributeSet::GetCritDamageAttribute()), 0.f);
+
+	const bool bIsCritical = FMath::FRandRange(0.f, 100.f) < CritRate;
+	const float FinalDamage = Attack * DamageMultiplier * (bIsCritical ? CritDamage / 100.f : 1.f);
+	
+	FGameplayEffectSpecHandle Spec = CasterASC->MakeOutgoingSpec(DamageEffectClass, GetAbilityLevel(),
+				CasterASC->MakeEffectContext());
+
+	if (!Spec.IsValid())
+	{
+		return false;
+	}
+
+	Spec.Data->SetSetByCallerMagnitude(DamageTag, FinalDamage);
+	Spec.Data->SetSetByCallerMagnitude(CriticalTag, bIsCritical ? 1.f : 0.f);
+	Target->GetAbilitySystemComponent()->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+
+	UE_LOG(LogTemp, Warning, TEXT("[Combat] %s : dégâts %.2f | critique : %s"),
+		*Target->GetName(), FinalDamage, bIsCritical ? TEXT("OUI") : TEXT("NON"));
+
+	return true;
 }

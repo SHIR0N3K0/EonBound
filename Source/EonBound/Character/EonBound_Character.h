@@ -19,6 +19,7 @@ class UFocusUserWidget;
 class UWidgetComponent;
 class ADamageNumberActor;
 class UEonBound_GA_Ultimate;
+class UUserWidget;
 
 UCLASS()
 class EONBOUND_API AEonBound_Character : public ACharacter, public IAbilitySystemInterface
@@ -66,13 +67,16 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI")
 	TObjectPtr<UWidgetComponent> FocusWidget;
 	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
+	TSubclassOf<UUserWidget> MultiSelect_CursorWidgetClass;
+	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI")
+	TObjectPtr<UWidgetComponent> MultiSelect_CursorWidget;
+	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat")
 	bool bIsDead = false;
 	
-	UPROPERTY()
-	TObjectPtr<AEonBound_Character> CurrentActionTarget;
-	
-	// Cibles des compétences (la basique continue d'utiliser CurrentActionTarget).
+	// Cibles des compétences.
 	UPROPERTY()
 	TArray<TObjectPtr<AEonBound_Character>> CurrentActionTargets;
 
@@ -102,16 +106,9 @@ public:
 	
 	UFUNCTION(BlueprintCallable, Category = "GAS")
 	void GiveInitialAbilities();
-	
-	void SetCurrentActionTarget(AEonBound_Character* NewTarget);
-	
-	AEonBound_Character* GetCurrentActionTarget() const;
 
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	bool TryBasicAttack();
-		
-	UFUNCTION(BlueprintCallable, Category = "Combat")
-	bool TrySkill();
 	
 	void SetCurrentActionTargets(const TArray<AEonBound_Character*>& NewTargets);
 
@@ -124,6 +121,8 @@ public:
 	void SetSlotIndex(int32 InSlotIndex) { SlotIndex = InSlotIndex; }
 	int32 GetSlotIndex() const { return SlotIndex; }
 
+	UFUNCTION(BlueprintCallable, Category = "Combat")
+	bool TrySkill();
 	// Réglage de ciblage de la compétence, lu sur la classe (nullptr si le perso n'en a pas).
 	const FSkillTargeting* GetSkillTargeting() const;
 	// Vrai si la compétence est donnée, hors cooldown et utilisable.
@@ -152,6 +151,7 @@ public:
 	// Coût d'activation de l'ultime (0 si le perso n'en a pas).
 	float GetUltimateEnergyCost() const;
 	
+	void SetCursorVisibility(bool bVisible);
 	void SetTargetIndicationVisibility(bool bVisible);
 	
 	void HandleDeath();

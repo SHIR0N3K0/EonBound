@@ -23,12 +23,5 @@ public:
 protected:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Ultimate|Damage")
-	TSubclassOf<UGameplayEffect> DamageEffectClass;
-
-	// Dégâts = Attaque × ce multiplicateur (avant critique).
-	UPROPERTY(EditDefaultsOnly, Category = "Ultimate|Damage", meta = (ClampMin = "0"))
-	float DamageMultiplier = 2.f;
 	
 };

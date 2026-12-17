@@ -31,6 +31,8 @@ AEonBound_Character::AEonBound_Character()
 	FocusWidget = CreateDefaultSubobject<UWidgetComponent>(TEXT("FocusWidget"));
 	FocusWidget->SetupAttachment(RootComponent);
 
+	MultiSelect_CursorWidget = CreateDefaultSubobject<UWidgetComponent>(TEXT("MultiSelect_CursorWidget"));
+	MultiSelect_CursorWidget->SetupAttachment(RootComponent);
 	
 }
 
@@ -64,6 +66,12 @@ void AEonBound_Character::BeginPlay()
 	{
 		FocusWidget->SetWidgetClass(FocusWidgetClass);
 	}
+	
+	if (MultiSelect_CursorWidgetClass && IsValid(MultiSelect_CursorWidget))
+	{
+		MultiSelect_CursorWidget->SetWidgetClass(MultiSelect_CursorWidgetClass);
+	}
+	SetCursorVisibility(false);
 }
 
 UAbilitySystemComponent* AEonBound_Character::GetAbilitySystemComponent() const
@@ -113,19 +121,9 @@ void AEonBound_Character::GiveInitialAbilities()
 	bInitialAbilitiesGiven = true;
 }
 
-void AEonBound_Character::SetCurrentActionTarget(AEonBound_Character* NewTarget)
-{
-	CurrentActionTarget = NewTarget;
-}
-
-AEonBound_Character* AEonBound_Character::GetCurrentActionTarget() const
-{
-	return CurrentActionTarget.Get();
-}
-
 bool AEonBound_Character::TryBasicAttack()
-{
-	if (!CurrentActionTarget || !EonBound_ASC)
+{ 
+	if (CurrentActionTargets.IsEmpty() || !EonBound_ASC)
 	{
 		return false;
 	}
@@ -214,6 +212,14 @@ bool AEonBound_Character::CanUseSkill() const
 	}
 
 	return Spec->Ability->CanActivateAbility(Spec->Handle, EonBound_ASC->AbilityActorInfo.Get());
+}
+
+void AEonBound_Character::SetCursorVisibility(bool bVisible)
+{
+	if (MultiSelect_CursorWidget)
+	{
+		MultiSelect_CursorWidget->SetVisibility(bVisible);
+	}
 }
 
 void AEonBound_Character::SetTargetIndicationVisibility(bool bVisible)

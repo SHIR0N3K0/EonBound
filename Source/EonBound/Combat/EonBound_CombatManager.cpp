@@ -116,100 +116,6 @@ void UEonBound_CombatManager::StartCombat()
 	RefreshTurnOrderPreview();
 }
 
-void UEonBound_CombatManager::RequestPlayerBasicAttack(AEonBound_Character* AttackTarget)
-{
-	UE_LOG(LogTemp, Warning,
-		TEXT("[Combat] RequestPlayerBasicAttack called. State: %s | Active: %s | Target: %s | Enemies: %d"),
-			*UEnum::GetValueAsString(CombatState),*GetNameSafe(ActiveCombatant),*GetNameSafe(AttackTarget),
-				EnemyCombatants.Num());
-	
-	if (!PlayerCombatants.Contains(ActiveCombatant))
-	{
-		return;
-	}
-	
-	// Vérifie que le combat est en cours et que c'est bien le tour du joueur.
-	if (CombatState != EEonBound_CombatState::PlayerTurn)
-	{
-		UE_LOG(LogTemp, Error,
-			TEXT("[Combat] Attack blocked: expected PlayerTurn, current state is %s."),
-			*UEnum::GetValueAsString(CombatState));
-		return;
-	}
-	
-	// Vérifie que le combattant actif et la cible sont valides et vivants.
-	if (!IsValid(ActiveCombatant))
-	{
-		UE_LOG(LogTemp, Error, TEXT("[Combat] Attack blocked: ActiveCombatant is invalid."));
-		return;
-	}
-
-	if (!IsValid(AttackTarget))
-	{
-		UE_LOG(LogTemp, Error, TEXT("[Combat] Attack blocked: Target is invalid."));
-		return;
-	}
-
-	if (!IsCombatantAlive(AttackTarget))
-	{
-		UE_LOG(LogTemp, Error, TEXT("[Combat] Attack blocked: Target is dead or has no valid GAS health."));
-		return;
-	}
-	
-	// Vérifie que la cible est bien un ennemi.
-	if (!EnemyCombatants.Contains(AttackTarget))
-	{
-		UE_LOG(LogTemp, Error, TEXT("[Combat] Attack blocked: Target is not in EnemyCombatants."));
-		return;
-	}
-
-	// La cible est transmise au personnage attaquant.
-	AEonBound_Character* Attacker = Cast<AEonBound_Character>(ActiveCombatant);
-	
-	if (!Attacker)
-	{
-		UE_LOG(LogTemp, Error,
-			TEXT("[Combat] Attack blocked: ActiveCombatant is not an AEonBound_Character."));
-		SetCombatState(EEonBound_CombatState::PlayerTurn);
-		return;
-	}
-
-	SetCombatState(EEonBound_CombatState::ExecutingAction);
-	
-	Attacker->SetCurrentActionTarget(AttackTarget);
-	
-	if (!Attacker->TryBasicAttack())
-	{
-		UE_LOG(LogTemp,Error,TEXT("[Combat] Basic attack activation failed. Returning to PlayerTurn."));
-		Attacker->SetCurrentActionTarget(nullptr);
-		SetCombatState(EEonBound_CombatState::PlayerTurn);
-		return;
-	}
-	
-	// Le perso qui vient d'agir repart de zéro, puis la charge reprend.
-	if (IsValid(ActiveCombatant))
-	{
-		ActiveCombatant->SetActionGauge(0.f);
-	}
-	
-	AttackTarget->SetTargetIndicationVisibility(false);
-	ActiveCommand = ECombatCommand::None;
-	SelectedTarget = nullptr;
-	
-	FString AttackerName = Attacker->GetName();
-	UE_LOG(LogTemp, Error, TEXT("The attacker is %s"), *AttackerName);
-	
-	if (CombatHUD)
-	{
-		CombatHUD->SetButtonVisibility(ECombatHUDState::Basic,false);
-		CombatHUD->SetButtonVisibility(ECombatHUDState::Skill,false);
-		CombatHUD->SetButtonVisibility(ECombatHUDState::Ult, false);
-	}
-	
-	RefreshTurnOrderPreview();
-	
-}
-
 void UEonBound_CombatManager::NotifyActionFinished()
 {
 	// Vérifie que le combat est en cours et qu'une action était en train de s'exécuter.
@@ -319,50 +225,12 @@ void UEonBound_CombatManager::SetSelectedTarget(AEonBound_Character* RequestedTa
 		return;
 	}
 	
-	if (ActiveCommand == ECombatCommand::None)
-	{
-		return;
-	}
-	
 	// Pendant le ciblage d'une compétence, un clic choisit une cible de compétence.
-	if (IsSkillTargeting())
+	if (IsTargeting())
 	{
 		PickSkillTarget(RequestedTarget);
 		return;
 	}
-	
-	// Si la cible demandée est invalide, morte ou n'est pas un ennemi,
-	// conserver la sélection actuelle si elle est encore valide.
-	if (!IsValid(RequestedTarget) || !EnemyCombatants.Contains(RequestedTarget) || !IsCombatantAlive(RequestedTarget))
-	{
-		if (IsValid(SelectedTarget) && EnemyCombatants.Contains(SelectedTarget) && IsCombatantAlive(SelectedTarget))
-		{
-			return;
-		}
-
-		// La sélection actuelle n'est plus valide : trouver un remplaçant.
-		SelectFirstLivingEnemy();
-		RefreshTargetingCamera();
-		return;
-	}
-		
-		// Ne rien faire si la cible est déjà sélectionnée.
-	if (SelectedTarget == RequestedTarget)
-	{
-		return;
-	}
-		
-		// Met à jour la visibilité de l'indication de ciblage pour l'ancienne cible.
-	if (IsValid(SelectedTarget))
-	{
-		SelectedTarget->SetTargetIndicationVisibility(false);
-	}
-
-		// Met à jour la cible actuelle.
-	SelectedTarget = RequestedTarget;
-	SelectedTarget->SetTargetIndicationVisibility(true);
-	
-	RefreshTargetingCamera();
 }
 
 void UEonBound_CombatManager::CancelTargeting()
@@ -382,34 +250,7 @@ void UEonBound_CombatManager::CancelTargeting()
 
 void UEonBound_CombatManager::ToggleBasicTargeting()
 {
-	if (CombatState != EEonBound_CombatState::PlayerTurn || !IsValid(ActiveCombatant))
-	{
-		return;
-	}
-	
-	if (ActiveCommand == ECombatCommand::Basic)
-	{
-		RequestPlayerBasicAttack(SelectedTarget);
-		return;
-	}
-	
-	if (IsSkillTargeting())
-	{
-		EndSkillTargeting();
-	}
-		
-	ActiveCommand = ECombatCommand::Basic;
-		
-	if (IsValid(SelectedTarget) && IsCombatantAlive(SelectedTarget))
-	{
-		SelectedTarget->SetTargetIndicationVisibility(true);
-	}
-	else
-	{
-		SelectFirstLivingEnemy();
-	}
-	
-	RefreshTargetingCamera();
+	ToggleSlotTargeting(ECombatCommand::Basic);
 }
 
 void UEonBound_CombatManager::ToggleSkillTargeting()
@@ -429,7 +270,7 @@ void UEonBound_CombatManager::ToggleSlotTargeting(ECombatCommand Slot)
 		return;
 	}
 
-	if (IsSkillTargeting())
+	if (IsTargeting())
 	{
 		// Même touche : confirmer. Autre touche : changer d'emplacement.
 		if (ActiveCommand == Slot)
@@ -488,12 +329,14 @@ void UEonBound_CombatManager::StartEnemyTurn()
 		return;
 	}
 
-	Attacker->SetCurrentActionTarget(Target);
+	TArray<AEonBound_Character*> Targets;
+	Targets.Add(Target);
+	Attacker->SetCurrentActionTargets(Targets);
 	SetCombatState(EEonBound_CombatState::ExecutingAction);
 	
 	if (!Attacker->TryBasicAttack())
 	{
-		Attacker->SetCurrentActionTarget(nullptr);
+		Attacker->SetCurrentActionTargets(TArray<AEonBound_Character*>());
 		UE_LOG(LogTemp,Error,TEXT("[Combat] Basic attack activation failed. Returning to EnemyTurn."));
 
 		FinishTurn();
@@ -601,28 +444,6 @@ void UEonBound_CombatManager::StartCurrentTurn(AEonBound_Character* Combatant)
 	RefreshTurnOrderPreview();
 }
 
-void UEonBound_CombatManager::SelectFirstLivingEnemy()
-{
-	// Masquer l'indicateur de la cible précédente.
-	if (IsValid(SelectedTarget))
-	{
-		SelectedTarget->SetTargetIndicationVisibility(false);
-	}
-
-	SelectedTarget = nullptr;
-
-	// Sélectionner le premier ennemi vivant.
-	for (AEonBound_Character* Enemy : EnemyCombatants)
-	{
-		if (IsValid(Enemy) && IsCombatantAlive(Enemy))
-		{
-			SelectedTarget = Enemy;
-			SelectedTarget->SetTargetIndicationVisibility(CombatState == EEonBound_CombatState::PlayerTurn);
-			return;
-		}
-	}
-}
-
 bool UEonBound_CombatManager::ValidateCombatants()
 {
 	if (PlayerCombatants.IsEmpty() || EnemyCombatants.IsEmpty())
@@ -671,12 +492,29 @@ void UEonBound_CombatManager::BeginSkillTargeting(ECombatCommand Slot)
 {
 
 	AEonBound_Character* Caster = ActiveCombatant;
-	const bool bUltimate = (Slot == ECombatCommand::Ultimate);
-
 	const FSkillTargeting* Targeting = nullptr;
+	bool bUsable = false;
+	
 	if (IsValid(Caster))
 	{
-		Targeting = bUltimate ? Caster->GetUltimateTargeting() : Caster->GetSkillTargeting();
+		switch (Slot) 
+		{
+			case ECombatCommand::Basic:
+				Targeting = Caster->GetBasicTargeting();
+				bUsable = true; // Les attaques de base sont toujours utilisables.
+				break;
+			case ECombatCommand::Skill:
+				Targeting = Caster->GetSkillTargeting();
+				bUsable = Caster->CanUseSkill();
+				break;
+			case ECombatCommand::Ultimate:
+				Targeting = Caster->GetUltimateTargeting();
+				bUsable = Caster->CanUseUltimate();
+				break;
+			default:
+				UE_LOG(LogTemp, Warning, TEXT("[Combat] Slot de compétence invalide."));
+				return;
+		}
 	}
 
 	if (!Targeting)
@@ -684,8 +522,6 @@ void UEonBound_CombatManager::BeginSkillTargeting(ECombatCommand Slot)
 		UE_LOG(LogTemp, Warning, TEXT("[Combat] %s n'a pas de capacité pour cet emplacement."), *GetNameSafe(Caster));
 		return;
 	}
-
-	const bool bUsable = bUltimate ? Caster->CanUseUltimate() : Caster->CanUseSkill();
 
 	if (!bUsable)
 	{
@@ -711,7 +547,16 @@ void UEonBound_CombatManager::BeginSkillTargeting(ECombatCommand Slot)
 	// Une compétence a toujours une cible par défaut.
 	if (AEonBound_Character* DefaultTarget = GetDefaultSkillTarget())
 	{
-		SkillPickedTargets.Add(DefaultTarget);
+		if (ActiveSkillTargeting.Pattern == ESkillTargetPattern::MultiSelect)
+		{
+			SetCursorTarget(DefaultTarget);
+		}
+		else
+		{
+			// Pour les autres motifs, la cible par défaut est la seule cible choisie.
+			SkillPickedTargets.Reset();
+			SkillPickedTargets.Add(DefaultTarget);
+		}
 	}
 
 	RefreshSkillPreview();
@@ -726,7 +571,7 @@ void UEonBound_CombatManager::ConfirmSkill()
 {
 	AEonBound_Character* Caster = ActiveCombatant;
 
-	if (!IsSkillTargeting() || CombatState != EEonBound_CombatState::PlayerTurn || !IsValid(Caster))
+	if (!IsTargeting() || CombatState != EEonBound_CombatState::PlayerTurn || !IsValid(Caster))
 	{
 		return;
 	}
@@ -748,8 +593,27 @@ void UEonBound_CombatManager::ConfirmSkill()
 		ActiveCombatant->SetActionGauge(0.f);
 	}
 
-	const bool bActivated = (ActiveCommand == ECombatCommand::Ultimate) ? Caster->TryUltimate() : Caster->TrySkill();
+	bool bActivated = false;
 
+	switch (ActiveCommand)
+	{
+		case ECombatCommand::None:
+			UE_LOG(LogTemp, Error, TEXT("[Combat] ConfirmSkill called with ActiveCommand None."));
+			break;
+		case ECombatCommand::Basic:
+			bActivated = Caster->TryBasicAttack();
+			break;
+		case ECombatCommand::Skill:
+			bActivated = Caster->TrySkill();
+			break;
+		case ECombatCommand::Ultimate:
+			bActivated = Caster->TryUltimate();
+			break;
+		default:
+			UE_LOG(LogTemp, Error, TEXT("[Combat] ConfirmSkill called with invalid ActiveCommand."));
+			break;
+	}
+	
 	if (!bActivated)
 	{
 		UE_LOG(LogTemp, Error, TEXT("[Combat] Skill activation failed. Returning to PlayerTurn."));
@@ -780,6 +644,7 @@ void UEonBound_CombatManager::EndSkillTargeting()
 		}
 	}
 
+	SetCursorTarget(nullptr);
 	SkillPreviewTargets.Reset();
 	SkillPickedTargets.Reset();
 	ActiveCommand = ECombatCommand::None;
@@ -787,7 +652,7 @@ void UEonBound_CombatManager::EndSkillTargeting()
 
 void UEonBound_CombatManager::PickSkillTarget(AEonBound_Character* Clicked)
 {
-	if (!IsSkillTargeting() || !IsValid(Clicked) || !IsCombatantAlive(Clicked))
+	if (!IsTargeting() || !IsValid(Clicked) || !IsCombatantAlive(Clicked))
 	{
 		return;
 	}
@@ -828,6 +693,11 @@ void UEonBound_CombatManager::PickSkillTarget(AEonBound_Character* Clicked)
 		break;
 	}
 
+	if (ActiveSkillTargeting.Team == ESkillTargetTeam::Enemy && !SkillPickedTargets.IsEmpty())
+	{
+		SelectedTarget = SkillPickedTargets[0];
+	}
+	
 	RefreshSkillPreview();
 	RefreshTargetingCamera();
 }
@@ -1269,11 +1139,49 @@ void UEonBound_CombatManager::BlendCameraToBase()
 	}
 }
 
+void UEonBound_CombatManager::SetCursorTarget(AEonBound_Character* NewCursor)
+{
+	if (IsValid(CursorTarget))
+	{
+		CursorTarget->SetCursorVisibility(false);
+	}
+
+	CursorTarget = NewCursor;
+
+	if (IsValid(CursorTarget))
+	{
+		CursorTarget->SetCursorVisibility(true);
+	}
+}
+
+void UEonBound_CombatManager::MoveTargetFocus(AEonBound_Character* FocusedTarget)
+{
+	if (!IsValid(FocusedTarget))
+	{
+		return;
+	}
+
+	if (FocusedTarget == GetFocusedTarget())
+	{
+		return; // pas de changement
+	}
+
+	if (IsTargeting() && ActiveSkillTargeting.Pattern == ESkillTargetPattern::MultiSelect)
+	{
+		SetCursorTarget(FocusedTarget);
+		RefreshTargetingCamera();
+	}
+	else
+	{
+		SetSelectedTarget(FocusedTarget);
+	}
+}
+
 void UEonBound_CombatManager::GetSelectableTargets(TArray<AEonBound_Character*>& OutTargets) const
 {
 	OutTargets.Reset();
 	
-	if (IsSkillTargeting())
+	if (IsTargeting())
 	{
 		const TArray<TObjectPtr<AEonBound_Character>>& Team = ActiveSkillTargeting.Team == ESkillTargetTeam::Ally ? PlayerCombatants : EnemyCombatants;
 
@@ -1282,16 +1190,6 @@ void UEonBound_CombatManager::GetSelectableTargets(TArray<AEonBound_Character*>&
 			if (IsCombatantAlive(Member))
 			{
 				OutTargets.Add(Member);
-			}
-		}
-	}
-	else if (ActiveCommand == ECombatCommand::Basic)
-	{
-		for (AEonBound_Character* Enemy : EnemyCombatants)
-		{
-			if (IsCombatantAlive(Enemy))
-			{
-				OutTargets.Add(Enemy);
 			}
 		}
 	}
@@ -1304,18 +1202,16 @@ void UEonBound_CombatManager::GetSelectableTargets(TArray<AEonBound_Character*>&
 
 AEonBound_Character* UEonBound_CombatManager::GetFocusedTarget() const
 {
-	if (ECombatCommand::Basic == ActiveCommand)
+	if (IsTargeting() && ActiveSkillTargeting.Pattern == ESkillTargetPattern::MultiSelect)
 	{
-		return SelectedTarget;
+		return CursorTarget;
 	}
-	else if (IsSkillTargeting() && !SkillPickedTargets.IsEmpty())
+		
+	if (IsTargeting() && !SkillPickedTargets.IsEmpty())
 	{
 		return SkillPickedTargets[0];
 	}
-	else
-	{
-		return nullptr;
-	}
+	return nullptr;
 }
 
 const FCombatViewPointSetup* UEonBound_CombatManager::GetActiveShot() const
@@ -1355,10 +1251,9 @@ void UEonBound_CombatManager::CycleTarget(int32 Direction)
 		return;
 	}
 	
-	if (IsSkillTargeting() && (ActiveSkillTargeting.Pattern == ESkillTargetPattern::MultiSelect 
-		|| ActiveSkillTargeting.Pattern == ESkillTargetPattern::All))
+	if (IsTargeting() && ActiveSkillTargeting.Pattern == ESkillTargetPattern::All)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[Combat] Cannot cycle targets in MultiSelect or All mode."));
+		UE_LOG(LogTemp, Warning, TEXT("[Combat] Cannot cycle targets in All mode."));
 		return; 
 	}
 	
@@ -1377,7 +1272,7 @@ void UEonBound_CombatManager::CycleTarget(int32 Direction)
 	// La cible en focus n'est plus dans la liste (morte, par exemple) : on prend la première.
 	if (CurrentIndex == INDEX_NONE)
 	{
-		SetSelectedTarget(SelectableTargets[0]);
+		MoveTargetFocus(SelectableTargets[0]);
 		return;
 	}
 
@@ -1393,7 +1288,7 @@ void UEonBound_CombatManager::CycleTarget(int32 Direction)
 	UE_LOG(LogTemp, Warning, TEXT("[Combat] CycleTarget : %s -> %s"),
 		*GetNameSafe(NavigationFocusTarget), *GetNameSafe(SelectableTargets[NextIndex]));
 
-	SetSelectedTarget(SelectableTargets[NextIndex]);
+	MoveTargetFocus(SelectableTargets[NextIndex]);
 }
 
 FVector UEonBound_CombatManager::GetViewPointLocation(ECombatViewPoint Point) const
